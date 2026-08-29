@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<qnx xmlns="http://www.qnx.com/schemas/application/1.0">
+    <id>com.BB10Dev.BB10RedditClient</id>
+    <name>Reddit</name>
+    <versionNumber>1.0.0</versionNumber>
+    <buildId>1</buildId>
+    <description>BB10 Native Reddit Client</description>
+    <author>BB10Dev</author>
+
+    <initialWindow>
+        <systemChrome>none</systemChrome>
+        <transparent>false</transparent>
+        <autoOrients>true</autoOrients>
+    </initialWindow>
+
+    <icon>
+        <image>icon.png</image>
+    </icon>
+
+    <entryPointType>Qnx/Cascades</entryPointType>
+    <cascadesMode>true</cascadesMode>
+
+    <permission>access_internet</permission>
+
+    <asset path="BB10RedditClient" entry="true" type="Qnx/Elf">BB10RedditClient</asset>
+    <asset path="src/assets">assets</asset>
+    <asset path="icon.png">icon.png</asset>
+</qnx>

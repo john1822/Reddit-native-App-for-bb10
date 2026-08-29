@@ -1,0 +1,29 @@
+{
+    "uuid": "BB10RedditClient-12345678-1234-1234-123456789abc",
+    "version": "1.0.0.0",
+    "defaultEncoding": "UTF-8",
+    "vendor": "BB10Dev",
+    "description": "BB10 Native Reddit Client",
+    "copyright": "Copyright (c) 2026",
+    "threshold": 10,
+    "targetPlatform": "QNX",
+    "targetProcess": "default",
+    "cascades": "1.2",
+    "ndk": "10.0.0",
+    "groupId": "com.BB10Dev.redditclient",
+    "baseAppId": "BB10RedditClient",
+    "versionNumber": "1",
+    "versionLabel": "1.0.0",
+    "type": "local",
+    "appConstructor": "com.BB10Dev.redditclient::main",
+    "buildOptions": {
+        "artifactPath": "BB10RedditClient bar"
+    },
+    "files": [
+        {
+            "name": "source",
+            "isHeader": false,
+            "path": ".**
+        }
+    ]
+}

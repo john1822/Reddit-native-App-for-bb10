@@ -1,0 +1,7 @@
+Makefile:194: warning: overriding recipe for target 'main.o'
+Makefile:191: warning: ignoring old recipe for target 'main.o'
+qcc -Vgcc_ntoarmv7le -c -Wno-psabi -lang-c++ -O2 -Wall -W -D_REENTRANT -DQT_NO_IMPORT_QT47_QML -DQT_NO_DEBUG -DQT_GUI_LIB -DQT_CORE_LIB -Ic:/bbndk_api/target_10_3_1_995/qnx6/usr/share/qt4/mkspecs/qnx-armv7le-qcc -I. -IC:\bbndk_api\target_10_3_1_995/usr/include/qt4/QtCore -IC:\bbndk_api\target_10_3_1_995/usr/include/qt4/QtGui -IC:\bbndk_api\target_10_3_1_995/usr/include/qt4 -I. -IC:\bbndk_api\target_10_3_1_995/usr/include/bb1 -IC:\bbndk_api\target_10_3_1_995/usr/include -IC:\bbndk_api\target_10_3_1_995/usr/include/freetype2 -o main.o src/main.cpp
+cc: unknown target 'gcc_ntoarmv7le'
+cc: no targets defined in C:/bbndk_api/target_10_3_1_995/etc/qcc!
+Makefile:194: recipe for target 'main.o' failed
+make: *** [main.o] Error 1
