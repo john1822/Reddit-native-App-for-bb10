@@ -173,6 +173,10 @@ void RedditController::loadPost(const QString &postId)
 {
     setLoading(true, "Loading comments...");
     m_commentsModel->clear();
+    QVariantMap headerPost = m_activePost;
+    headerPost["isPostHeader"] = true;
+    m_commentsModel->append(headerPost);
+
     if (m_service) {
         m_service->loadComments(postId, 50);
     }
@@ -242,12 +246,12 @@ void RedditController::setDataSaver(bool enabled)
 int RedditController::getNextRootCommentIndex(int currentIndex) const
 {
     int start = currentIndex + 1;
-    if (start < 0) start = 0;
+    if (start < 1) start = 1;
     for (int i = start; i < m_commentsModel->size(); ++i) {
         QVariant var = m_commentsModel->value(i);
         if (var.canConvert<QVariantMap>()) {
             QVariantMap map = var.toMap();
-            if (map.value("depth", 0).toInt() == 0) {
+            if (map.value("depth", 0).toInt() == 0 && !map.value("isPostHeader", false).toBool()) {
                 return i;
             }
         }
@@ -259,11 +263,11 @@ int RedditController::getPreviousRootCommentIndex(int currentIndex) const
 {
     int start = currentIndex - 1;
     if (start >= m_commentsModel->size()) start = m_commentsModel->size() - 1;
-    for (int i = start; i >= 0; --i) {
+    for (int i = start; i >= 1; --i) {
         QVariant var = m_commentsModel->value(i);
         if (var.canConvert<QVariantMap>()) {
             QVariantMap map = var.toMap();
-            if (map.value("depth", 0).toInt() == 0) {
+            if (map.value("depth", 0).toInt() == 0 && !map.value("isPostHeader", false).toBool()) {
                 return i;
             }
         }
@@ -273,7 +277,7 @@ int RedditController::getPreviousRootCommentIndex(int currentIndex) const
 
 void RedditController::toggleSpoiler(int index)
 {
-    if (index < 0 || index >= m_commentsModel->size()) return;
+    if (index <= 0 || index >= m_commentsModel->size()) return;
     QVariant var = m_commentsModel->value(index);
     if (var.canConvert<QVariantMap>()) {
         QVariantMap map = var.toMap();
@@ -288,12 +292,24 @@ void RedditController::togglePostSpoiler()
     bool showSpoiler = m_activePost.value("showSpoiler", false).toBool();
     m_activePost["showSpoiler"] = !showSpoiler;
     emit activePostChanged();
+
+    // Update item 0 in commentsModel as well
+    if (m_commentsModel->size() > 0) {
+        QVariantMap headerPost = m_activePost;
+        headerPost["isPostHeader"] = true;
+        m_commentsModel->replace(0, headerPost);
+    }
 }
 
 void RedditController::setActivePostFromMap(const QVariantMap &postMap)
 {
     m_activePost = postMap;
     emit activePostChanged();
+
+    m_commentsModel->clear();
+    QVariantMap headerPost = m_activePost;
+    headerPost["isPostHeader"] = true;
+    m_commentsModel->append(headerPost);
 
     QString postId = postMap.value("id").toString();
     if (!postId.isEmpty()) {
@@ -317,7 +333,7 @@ void RedditController::shareUrl(const QString &url, const QString &title)
 
 void RedditController::toggleComment(int index)
 {
-    if (index < 0 || index >= m_commentsModel->size()) return;
+    if (index <= 0 || index >= m_commentsModel->size()) return;
 
     QVariant var = m_commentsModel->value(index);
     if (var.canConvert<QVariantMap>()) {
@@ -579,8 +595,10 @@ void RedditController::onPostLoaded(RedditPost *post)
 
 void RedditController::onCommentsLoaded(RedditListing *listing)
 {
-    setLoading(false);
     m_commentsModel->clear();
+    QVariantMap headerPost = m_activePost;
+    headerPost["isPostHeader"] = true;
+    m_commentsModel->append(headerPost);
 
     if (listing) {
         for (int i = 0; i < listing->size(); ++i) {
@@ -590,6 +608,8 @@ void RedditController::onCommentsLoaded(RedditListing *listing)
             }
         }
     }
+    setLoading(false);
+    emit postDetailsReady();
 }
 
 void RedditController::onSearchResults(RedditListing *listing)

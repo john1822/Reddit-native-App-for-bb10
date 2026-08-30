@@ -32,9 +32,26 @@ Page {
         pushPage(imgPage);
     }
 
+    // Q10 Hardware Keyboard Navigation for Post Details & Comments
+    keyListeners: [
+        KeyListener {
+            onKeyPressed: {
+                if (event.key == 116 || event.key == 84) { // 't' or 'T' -> Top of Post
+                    detailListView.scrollToPosition(ScrollPosition.Beginning, ScrollAnimation.Smooth);
+                } else if (event.key == 98 || event.key == 66 || event.key == 32) { // 'b', 'B', Space -> Page Down
+                    detailListView.scrollToPosition(ScrollPosition.Next, ScrollAnimation.Smooth);
+                } else if (event.key == 106 || event.key == 74) { // 'j' or 'J' -> Scroll Down
+                    detailListView.scrollToPosition(ScrollPosition.Next, ScrollAnimation.Smooth);
+                } else if (event.key == 107 || event.key == 75) { // 'k' or 'K' -> Scroll Up
+                    detailListView.scrollToPosition(ScrollPosition.Previous, ScrollAnimation.Smooth);
+                }
+            }
+        }
+    ]
+
     titleBar: TitleBar {
         id: detailTitleBar
-        title: _reddit.activePost.subreddit ? _reddit.activePost.subreddit : "Post Details"
+        title: _reddit.activePost.subreddit ? (_reddit.activePost.subreddit.indexOf("r/") == 0 ? _reddit.activePost.subreddit : ("r/" + _reddit.activePost.subreddit)) : "Post Details"
         scrollBehavior: TitleBarScrollBehavior.NonSticky
     }
 
@@ -51,16 +68,16 @@ Page {
             title: "Next Root ↓"
             imageSource: "asset:///icons/ic_feed.png"
             ActionBar.placement: ActionBarPlacement.OnBar
-            enabled: (_reddit.commentsModel.size() > 0)
+            enabled: (_reddit.commentsModel.size() > 1)
             onTriggered: {
                 var nextIdx = _reddit.getNextRootCommentIndex(currentCommentIndex);
-                if (nextIdx >= 0) {
+                if (nextIdx >= 1) {
                     currentCommentIndex = nextIdx;
                     detailListView.scrollToItem([nextIdx], ScrollAnimation.Smooth);
                 } else {
                     currentCommentIndex = -1;
-                    var wrapIdx = _reddit.getNextRootCommentIndex(-1);
-                    if (wrapIdx >= 0) {
+                    var wrapIdx = _reddit.getNextRootCommentIndex(0);
+                    if (wrapIdx >= 1) {
                         currentCommentIndex = wrapIdx;
                         detailListView.scrollToItem([wrapIdx], ScrollAnimation.Smooth);
                     }
@@ -71,10 +88,10 @@ Page {
             title: "Prev Root ↑"
             imageSource: "asset:///icons/ic_feed.png"
             ActionBar.placement: ActionBarPlacement.InOverflow
-            enabled: (_reddit.commentsModel.size() > 0)
+            enabled: (_reddit.commentsModel.size() > 1)
             onTriggered: {
                 var prevIdx = _reddit.getPreviousRootCommentIndex(currentCommentIndex);
-                if (prevIdx >= 0) {
+                if (prevIdx >= 1) {
                     currentCommentIndex = prevIdx;
                     detailListView.scrollToItem([prevIdx], ScrollAnimation.Smooth);
                 }
@@ -132,317 +149,343 @@ Page {
             horizontalAlignment: HorizontalAlignment.Fill
             verticalAlignment: VerticalAlignment.Fill
 
+            function itemType(data, indexPath) {
+                if (indexPath && indexPath.length > 0 && indexPath[0] === 0) {
+                    return "post";
+                }
+                return "comment";
+            }
+
             onTriggered: {
-                if (indexPath.length > 0) {
+                if (indexPath && indexPath.length > 0 && indexPath[0] > 0) {
                     currentCommentIndex = indexPath[0];
                     _reddit.toggleComment(indexPath[0]);
                 }
             }
 
-            leadingVisual: Container {
-                horizontalAlignment: HorizontalAlignment.Fill
-                background: Color.create("#101010")
-                topPadding: 16.0
-                bottomPadding: 16.0
-                leftPadding: 16.0
-                rightPadding: 16.0
-
-                // Subreddit, Author, Timestamp
-                Container {
-                    layout: StackLayout {
-                        orientation: LayoutOrientation.LeftToRight
-                    }
-                    horizontalAlignment: HorizontalAlignment.Fill
-                    bottomPadding: 6.0
-
-                    Label {
-                        text: _reddit.activePost.subreddit ? _reddit.activePost.subreddit : ""
-                        textStyle.fontWeight: FontWeight.Bold
-                        textStyle.fontSize: FontSize.Small
-                        textStyle.color: Color.create("#FF4500")
-                    }
-
-                    Label {
-                        text: " • u/" + (_reddit.activePost.author ? _reddit.activePost.author : "")
-                        textStyle.fontSize: FontSize.XSmall
-                        textStyle.color: Color.create("#AAAAAA")
-                    }
-
-                    Label {
-                        text: " • " + (_reddit.activePost.createdAgo ? _reddit.activePost.createdAgo : "")
-                        textStyle.fontSize: FontSize.XSmall
-                        textStyle.color: Color.create("#777777")
-                    }
-                }
-
-                // Badges Row (Stickied, NSFW, Flair, Domain)
-                Container {
-                    layout: StackLayout {
-                        orientation: LayoutOrientation.LeftToRight
-                    }
-                    horizontalAlignment: HorizontalAlignment.Fill
-                    bottomPadding: 8.0
-
-                    // Stickied / Pinned Badge
+            listItemComponents: [
+                // ==========================================
+                // ITEM TYPE: POST (HEADER AT INDEX 0)
+                // ==========================================
+                ListItemComponent {
+                    type: "post"
                     Container {
-                        visible: (_reddit.activePost.isStickied === true)
-                        background: Color.create("#008844")
-                        leftPadding: 6.0
-                        rightPadding: 6.0
-                        topPadding: 2.0
-                        bottomPadding: 2.0
-                        rightMargin: 8.0
+                        id: postItemRoot
+                        horizontalAlignment: HorizontalAlignment.Fill
+                        background: Color.create("#101010")
+                        topPadding: 16.0
+                        bottomPadding: 16.0
+                        leftPadding: 16.0
+                        rightPadding: 16.0
 
+                        // Subreddit, Author, Timestamp Line
+                        Container {
+                            layout: StackLayout {
+                                orientation: LayoutOrientation.LeftToRight
+                            }
+                            horizontalAlignment: HorizontalAlignment.Fill
+                            bottomPadding: 6.0
+
+                            Label {
+                                text: ListItemData.subreddit ? (ListItemData.subreddit.indexOf("r/") === 0 ? ListItemData.subreddit : ("r/" + ListItemData.subreddit)) : ""
+                                textStyle.fontWeight: FontWeight.Bold
+                                textStyle.fontSize: FontSize.Small
+                                textStyle.color: Color.create("#FF4500")
+                            }
+
+                            Label {
+                                text: " • u/" + (ListItemData.author ? ListItemData.author : "")
+                                textStyle.fontSize: FontSize.XSmall
+                                textStyle.color: Color.create("#AAAAAA")
+                            }
+
+                            Label {
+                                text: " • " + (ListItemData.createdAgo ? ListItemData.createdAgo : "")
+                                textStyle.fontSize: FontSize.XSmall
+                                textStyle.color: Color.create("#777777")
+                            }
+                        }
+
+                        // Badges Row (Stickied, NSFW, Flair, Domain)
+                        Container {
+                            layout: StackLayout {
+                                orientation: LayoutOrientation.LeftToRight
+                            }
+                            horizontalAlignment: HorizontalAlignment.Fill
+                            bottomPadding: 8.0
+
+                            // Stickied / Pinned Badge
+                            Container {
+                                visible: (ListItemData.isStickied === true)
+                                background: Color.create("#008844")
+                                leftPadding: 6.0
+                                rightPadding: 6.0
+                                topPadding: 2.0
+                                bottomPadding: 2.0
+                                rightMargin: 8.0
+
+                                Label {
+                                    text: "📌 PINNED"
+                                    textStyle.fontSize: FontSize.XSmall
+                                    textStyle.fontWeight: FontWeight.Bold
+                                    textStyle.color: Color.White
+                                }
+                            }
+
+                            // NSFW Badge
+                            Container {
+                                visible: (ListItemData.isNSFW === true)
+                                background: Color.create("#CC2222")
+                                leftPadding: 6.0
+                                rightPadding: 6.0
+                                topPadding: 2.0
+                                bottomPadding: 2.0
+                                rightMargin: 8.0
+
+                                Label {
+                                    text: "🔞 NSFW"
+                                    textStyle.fontSize: FontSize.XSmall
+                                    textStyle.fontWeight: FontWeight.Bold
+                                    textStyle.color: Color.White
+                                }
+                            }
+
+                            // Flair Badge
+                            Container {
+                                visible: (ListItemData.hasFlair === true)
+                                background: Color.create("#2A2A2A")
+                                leftPadding: 6.0
+                                rightPadding: 6.0
+                                topPadding: 2.0
+                                bottomPadding: 2.0
+                                rightMargin: 8.0
+
+                                Label {
+                                    text: ListItemData.flair ? ListItemData.flair : ""
+                                    textStyle.fontSize: FontSize.XSmall
+                                    textStyle.fontWeight: FontWeight.Bold
+                                    textStyle.color: Color.create("#00CCFF")
+                                }
+                            }
+
+                            // Domain Pill
+                            Container {
+                                visible: (ListItemData.hasDomain === true)
+                                background: Color.create("#202020")
+                                leftPadding: 6.0
+                                rightPadding: 6.0
+                                topPadding: 2.0
+                                bottomPadding: 2.0
+
+                                Label {
+                                    text: "🌐 " + (ListItemData.domain ? ListItemData.domain : "")
+                                    textStyle.fontSize: FontSize.XSmall
+                                    textStyle.color: Color.create("#888888")
+                                }
+                            }
+                        }
+
+                        // Full Post Title
                         Label {
-                            text: "📌 PINNED"
-                            textStyle.fontSize: FontSize.XSmall
+                            text: ListItemData.title ? ListItemData.title : ""
+                            textStyle.fontSize: FontSize.Large
                             textStyle.fontWeight: FontWeight.Bold
                             textStyle.color: Color.White
+                            multiline: true
+                            horizontalAlignment: HorizontalAlignment.Fill
+                            bottomMargin: 12.0
                         }
-                    }
 
-                    // NSFW Badge
-                    Container {
-                        visible: (_reddit.activePost.isNSFW === true)
-                        background: Color.create("#CC2222")
-                        leftPadding: 6.0
-                        rightPadding: 6.0
-                        topPadding: 2.0
-                        bottomPadding: 2.0
-                        rightMargin: 8.0
+                        // Score and Comments Stats Pill
+                        Container {
+                            layout: StackLayout {
+                                orientation: LayoutOrientation.LeftToRight
+                            }
+                            horizontalAlignment: HorizontalAlignment.Fill
+                            bottomPadding: 12.0
 
-                        Label {
-                            text: "🔞 NSFW"
-                            textStyle.fontSize: FontSize.XSmall
-                            textStyle.fontWeight: FontWeight.Bold
-                            textStyle.color: Color.White
+                            Container {
+                                background: Color.create("#222222")
+                                leftPadding: 10.0
+                                rightPadding: 10.0
+                                topPadding: 4.0
+                                bottomPadding: 4.0
+                                rightMargin: 10.0
+
+                                Label {
+                                    text: "▲ " + (ListItemData.scoreString ? ListItemData.scoreString : "0")
+                                    textStyle.fontSize: FontSize.Small
+                                    textStyle.fontWeight: FontWeight.Bold
+                                    textStyle.color: Color.create("#FF4500")
+                                }
+                            }
+
+                            Container {
+                                background: Color.create("#222222")
+                                leftPadding: 10.0
+                                rightPadding: 10.0
+                                topPadding: 4.0
+                                bottomPadding: 4.0
+
+                                Label {
+                                    text: "💬 " + (ListItemData.commentCountString ? ListItemData.commentCountString : "0") + " comments"
+                                    textStyle.fontSize: FontSize.Small
+                                    textStyle.color: Color.create("#CCCCCC")
+                                }
+                            }
                         }
-                    }
 
-                    // Flair Badge
-                    Container {
-                        visible: (_reddit.activePost.hasFlair === true)
-                        background: Color.create("#2A2A2A")
-                        leftPadding: 6.0
-                        rightPadding: 6.0
-                        topPadding: 2.0
-                        bottomPadding: 2.0
-                        rightMargin: 8.0
-
-                        Label {
-                            text: _reddit.activePost.flair ? _reddit.activePost.flair : ""
-                            textStyle.fontSize: FontSize.XSmall
-                            textStyle.fontWeight: FontWeight.Bold
-                            textStyle.color: Color.create("#00CCFF")
-                        }
-                    }
-
-                    // Domain Pill
-                    Container {
-                        visible: (_reddit.activePost.hasDomain === true)
-                        background: Color.create("#202020")
-                        leftPadding: 6.0
-                        rightPadding: 6.0
-                        topPadding: 2.0
-                        bottomPadding: 2.0
-
-                        Label {
-                            text: "🌐 " + (_reddit.activePost.domain ? _reddit.activePost.domain : "")
-                            textStyle.fontSize: FontSize.XSmall
-                            textStyle.color: Color.create("#888888")
-                        }
-                    }
-                }
-
-                // Full Post Title
-                Label {
-                    text: _reddit.activePost.title ? _reddit.activePost.title : ""
-                    textStyle.fontSize: FontSize.Large
-                    textStyle.fontWeight: FontWeight.Bold
-                    textStyle.color: Color.White
-                    multiline: true
-                    horizontalAlignment: HorizontalAlignment.Fill
-                    bottomMargin: 12.0
-                }
-
-                // Score and Comments Stats Pill
-                Container {
-                    layout: StackLayout {
-                        orientation: LayoutOrientation.LeftToRight
-                    }
-                    horizontalAlignment: HorizontalAlignment.Fill
-                    bottomPadding: 12.0
-
-                    Container {
-                        background: Color.create("#222222")
-                        leftPadding: 10.0
-                        rightPadding: 10.0
-                        topPadding: 4.0
-                        bottomPadding: 4.0
-                        rightMargin: 10.0
-
-                        Label {
-                            text: "▲ " + (_reddit.activePost.scoreString ? _reddit.activePost.scoreString : "0")
-                            textStyle.fontSize: FontSize.Small
-                            textStyle.fontWeight: FontWeight.Bold
-                            textStyle.color: Color.create("#FF4500")
-                        }
-                    }
-
-                    Container {
-                        background: Color.create("#222222")
-                        leftPadding: 10.0
-                        rightPadding: 10.0
-                        topPadding: 4.0
-                        bottomPadding: 4.0
-
-                        Label {
-                            text: "💬 " + (_reddit.activePost.commentCountString ? _reddit.activePost.commentCountString : "0") + " comments"
-                            textStyle.fontSize: FontSize.Small
-                            textStyle.color: Color.create("#CCCCCC")
-                        }
-                    }
-                }
-
-                // Thumbnail / Media Preview (Images & Videos)
-                Container {
-                    visible: (_reddit.activePost.isImagePost === true || _reddit.activePost.isVideoPost === true)
-                    horizontalAlignment: HorizontalAlignment.Center
-                    bottomMargin: 12.0
-
-                    Container {
-                        layout: DockLayout {}
-                        horizontalAlignment: HorizontalAlignment.Center
-
-                        WebImageView {
-                            id: postPreviewImage
-                            url: _reddit.activePost.previewImage ? _reddit.activePost.previewImage : (_reddit.activePost.thumbnail ? _reddit.activePost.thumbnail : "")
-                            preferredHeight: 380.0
-                            scalingMethod: ScalingMethod.AspectFit
+                        // Thumbnail / Media Preview (Images & Videos)
+                        Container {
+                            visible: (ListItemData.isImagePost === true || ListItemData.isVideoPost === true)
                             horizontalAlignment: HorizontalAlignment.Center
-                        }
+                            bottomMargin: 12.0
 
-                        // Video Play Icon Overlay
-                        ImageView {
-                            visible: (_reddit.activePost.isVideoPost === true)
-                            imageSource: "asset:///icons/ic_play.png"
-                            preferredWidth: 72.0
-                            preferredHeight: 72.0
-                            horizontalAlignment: HorizontalAlignment.Center
-                            verticalAlignment: VerticalAlignment.Center
+                            Container {
+                                layout: DockLayout {}
+                                horizontalAlignment: HorizontalAlignment.Center
 
-                            gestureHandlers: [
-                                TapHandler {
-                                    onTapped: {
-                                        openVideoPlayer();
+                                WebImageView {
+                                    id: postPreviewImage
+                                    url: ListItemData.previewImage ? ListItemData.previewImage : (ListItemData.thumbnail ? ListItemData.thumbnail : "")
+                                    preferredHeight: 380.0
+                                    scalingMethod: ScalingMethod.AspectFit
+                                    horizontalAlignment: HorizontalAlignment.Center
+                                }
+
+                                // Video Play Icon Overlay
+                                ImageView {
+                                    visible: (ListItemData.isVideoPost === true)
+                                    imageSource: "asset:///icons/ic_play.png"
+                                    preferredWidth: 72.0
+                                    preferredHeight: 72.0
+                                    horizontalAlignment: HorizontalAlignment.Center
+                                    verticalAlignment: VerticalAlignment.Center
+
+                                    gestureHandlers: [
+                                        TapHandler {
+                                            onTapped: {
+                                                postDetailPage.openVideoPlayer();
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+
+                            // Action Buttons Row (Play Video / View Image)
+                            Container {
+                                layout: StackLayout {
+                                    orientation: LayoutOrientation.LeftToRight
+                                }
+                                horizontalAlignment: HorizontalAlignment.Center
+                                topMargin: 8.0
+
+                                Button {
+                                    visible: (ListItemData.isVideoPost === true)
+                                    text: "Play Video"
+                                    onClicked: {
+                                        postDetailPage.openVideoPlayer();
                                     }
                                 }
-                            ]
-                        }
-                    }
 
-                    // Action Buttons Row (Play Video / View Image)
-                    Container {
-                        layout: StackLayout {
-                            orientation: LayoutOrientation.LeftToRight
-                        }
-                        horizontalAlignment: HorizontalAlignment.Center
-                        topMargin: 8.0
-
-                        Button {
-                            visible: (_reddit.activePost.isVideoPost === true)
-                            text: "Play Video"
-                            onClicked: {
-                                openVideoPlayer();
+                                Button {
+                                    visible: (ListItemData.isImagePost === true && ListItemData.isVideoPost !== true)
+                                    text: "View Full Image"
+                                    onClicked: {
+                                        postDetailPage.openImageViewer();
+                                    }
+                                }
                             }
                         }
 
+                        // Post Spoiler Notice
+                        Container {
+                            visible: (ListItemData.hasSpoiler === true && ListItemData.showSpoiler !== true)
+                            background: Color.create("#332200")
+                            topPadding: 10.0
+                            bottomPadding: 10.0
+                            leftPadding: 14.0
+                            rightPadding: 14.0
+                            horizontalAlignment: HorizontalAlignment.Fill
+                            bottomMargin: 12.0
+
+                            Button {
+                                text: "⚠️ Content Hidden (Spoiler / NSFW) - Tap to Reveal"
+                                horizontalAlignment: HorizontalAlignment.Fill
+                                onClicked: {
+                                    _reddit.togglePostSpoiler();
+                                }
+                            }
+                        }
+
+                        // Post Selftext Body
+                        Label {
+                            visible: (ListItemData.selftext && ListItemData.selftext.length > 0 && (ListItemData.showSpoiler === true || !ListItemData.hasSpoiler))
+                            text: ListItemData.selftext ? ListItemData.selftext : ""
+                            textStyle.fontSize: FontSize.Medium
+                            textStyle.color: Color.create("#E8E8E8")
+                            multiline: true
+                            horizontalAlignment: HorizontalAlignment.Fill
+                            bottomMargin: 14.0
+                        }
+
+                        // Open Link Button
                         Button {
-                            visible: (_reddit.activePost.isImagePost === true && _reddit.activePost.isVideoPost !== true)
-                            text: "View Full Image"
+                            visible: (ListItemData.url && ListItemData.url.length > 0 && ListItemData.url.indexOf("http") == 0)
+                            text: "Open Article / Media Link"
+                            horizontalAlignment: HorizontalAlignment.Fill
                             onClicked: {
-                                openImageViewer();
+                                _reddit.openBrowser(ListItemData.url);
+                            }
+                            bottomMargin: 10.0
+                        }
+
+                        Divider {
+                            topMargin: 8.0
+                            bottomMargin: 8.0
+                        }
+
+                        // Comments Discussion Header
+                        Container {
+                            layout: StackLayout {
+                                orientation: LayoutOrientation.LeftToRight
+                            }
+                            horizontalAlignment: HorizontalAlignment.Fill
+
+                            Label {
+                                text: "DISCUSSION"
+                                textStyle.fontSize: FontSize.Small
+                                textStyle.fontWeight: FontWeight.Bold
+                                textStyle.color: Color.create("#FF4500")
+                                verticalAlignment: VerticalAlignment.Center
+                            }
+
+                            ActivityIndicator {
+                                visible: _reddit.isLoading
+                                running: _reddit.isLoading
+                                preferredWidth: 28.0
+                                preferredHeight: 28.0
+                                verticalAlignment: VerticalAlignment.Center
+                                leftMargin: 10.0
+                            }
+
+                            Label {
+                                visible: _reddit.isLoading
+                                text: "Loading comments..."
+                                textStyle.fontSize: FontSize.XSmall
+                                textStyle.color: Color.create("#777777")
+                                verticalAlignment: VerticalAlignment.Center
+                                leftMargin: 8.0
                             }
                         }
                     }
-                }
+                },
 
-                // Post Spoiler Notice
-                Container {
-                    visible: (_reddit.activePost.hasSpoiler === true && _reddit.activePost.showSpoiler !== true)
-                    background: Color.create("#332200")
-                    topPadding: 10.0
-                    bottomPadding: 10.0
-                    leftPadding: 14.0
-                    rightPadding: 14.0
-                    horizontalAlignment: HorizontalAlignment.Fill
-                    bottomMargin: 12.0
-
-                    Button {
-                        text: "⚠️ Content Hidden (Spoiler / NSFW) - Tap to Reveal"
-                        horizontalAlignment: HorizontalAlignment.Fill
-                        onClicked: {
-                            _reddit.togglePostSpoiler();
-                        }
-                    }
-                }
-
-                // Post Selftext Body
-                Label {
-                    visible: (_reddit.activePost.selftext && _reddit.activePost.selftext.length > 0 && (_reddit.activePost.showSpoiler === true || !_reddit.activePost.hasSpoiler))
-                    text: _reddit.activePost.selftext ? _reddit.activePost.selftext : ""
-                    textStyle.fontSize: FontSize.Medium
-                    textStyle.color: Color.create("#E8E8E8")
-                    multiline: true
-                    horizontalAlignment: HorizontalAlignment.Fill
-                    bottomMargin: 14.0
-                }
-
-                // Open Link Button
-                Button {
-                    visible: (_reddit.activePost.url && _reddit.activePost.url.length > 0 && !_reddit.activePost.url.indexOf("http") == 0)
-                    text: "Open Article / Media Link"
-                    horizontalAlignment: HorizontalAlignment.Fill
-                    onClicked: {
-                        _reddit.openBrowser(_reddit.activePost.url);
-                    }
-                    bottomMargin: 10.0
-                }
-
-                Divider {
-                    topMargin: 8.0
-                    bottomMargin: 8.0
-                }
-
-                // Comments Header
-                Container {
-                    layout: StackLayout {
-                        orientation: LayoutOrientation.LeftToRight
-                    }
-                    horizontalAlignment: HorizontalAlignment.Fill
-
-                    Label {
-                        text: "DISCUSSION"
-                        textStyle.fontSize: FontSize.Small
-                        textStyle.fontWeight: FontWeight.Bold
-                        textStyle.color: Color.create("#FF4500")
-                        verticalAlignment: VerticalAlignment.Center
-                    }
-
-                    ActivityIndicator {
-                        visible: _reddit.isLoading
-                        running: _reddit.isLoading
-                        preferredWidth: 28.0
-                        preferredHeight: 28.0
-                        verticalAlignment: VerticalAlignment.Center
-                        leftMargin: 10.0
-                    }
-                }
-            }
-
-            listItemComponents: [
+                // ==========================================
+                // ITEM TYPE: COMMENT (ROWS AT INDEX >= 1)
+                // ==========================================
                 ListItemComponent {
-                    type: ""
+                    type: "comment"
                     Container {
                         id: commentItemRoot
                         horizontalAlignment: HorizontalAlignment.Fill
