@@ -91,18 +91,43 @@ void RedditApiAdapter::loadSubredditAbout(const QString &name)
     }
 }
 
-void RedditApiAdapter::loadPost(const QString &id)
+void RedditApiAdapter::loadUserAbout(const QString &username)
 {
-    loadComments(id, 50);
+    QString cleanUser = username;
+    if (cleanUser.startsWith("u/")) {
+        cleanUser = cleanUser.mid(2);
+    }
+    QString url = QString("https://oauth.reddit.com/user/%1/about").arg(cleanUser);
+    if (m_network) {
+        m_network->get(url);
+    }
 }
 
-void RedditApiAdapter::loadComments(const QString &id, int limit)
+void RedditApiAdapter::loadUserSubmitted(const QString &username, int limit)
+{
+    QString cleanUser = username;
+    if (cleanUser.startsWith("u/")) {
+        cleanUser = cleanUser.mid(2);
+    }
+    QString url = QString("https://oauth.reddit.com/user/%1/submitted?limit=%2").arg(cleanUser).arg(limit);
+    if (m_network) {
+        m_network->get(url);
+    }
+}
+
+void RedditApiAdapter::loadPost(const QString &id)
+{
+    loadComments(id, QString(), 50);
+}
+
+void RedditApiAdapter::loadComments(const QString &id, const QString &sort, int limit)
 {
     QString cleanId = id;
     if (cleanId.startsWith("t3_")) {
         cleanId = cleanId.mid(3);
     }
-    QString url = QString("https://oauth.reddit.com/comments/%1?limit=%2").arg(cleanId).arg(limit);
+    QString sortParam = sort.isEmpty() ? "confidence" : sort;
+    QString url = QString("https://oauth.reddit.com/comments/%1?sort=%2&limit=%3").arg(cleanId).arg(sortParam).arg(limit);
     if (m_network) {
         m_network->get(url);
     }
@@ -139,13 +164,31 @@ void RedditApiAdapter::logout()
 
 void RedditApiAdapter::search(const QString &query)
 {
-    search(query, QString(), 25);
+    search(query, QString(), "relevance", "all", QString(), 25);
 }
 
 void RedditApiAdapter::search(const QString &query, const QString &after, int limit)
 {
+    search(query, QString(), "relevance", "all", after, limit);
+}
+
+void RedditApiAdapter::search(const QString &query, const QString &subreddit, const QString &sort, const QString &timeFilter, const QString &after, int limit)
+{
     QString encoded = QString::fromUtf8(QUrl::toPercentEncoding(query));
-    QString url = QString("https://oauth.reddit.com/search?q=%1&limit=%2").arg(encoded).arg(limit);
+    QString sortParam = sort.isEmpty() ? "relevance" : sort;
+    QString timeParam = timeFilter.isEmpty() ? "all" : timeFilter;
+
+    QString url;
+    if (!subreddit.trimmed().isEmpty()) {
+        QString cleanSub = subreddit.trimmed();
+        if (cleanSub.startsWith("r/")) cleanSub = cleanSub.mid(2);
+        url = QString("https://oauth.reddit.com/r/%1/search?q=%2&restrict_sr=1&sort=%3&t=%4&limit=%5")
+              .arg(cleanSub).arg(encoded).arg(sortParam).arg(timeParam).arg(limit);
+    } else {
+        url = QString("https://oauth.reddit.com/search?q=%1&sort=%2&t=%3&limit=%4")
+              .arg(encoded).arg(sortParam).arg(timeParam).arg(limit);
+    }
+
     if (!after.isEmpty()) {
         url += QString("&after=%1").arg(after);
     }
@@ -242,6 +285,17 @@ void RedditApiAdapter::onNetworkRequestCompleted(QNetworkReply *reply)
         return;
     }
 
+    // User profile about response
+    if (path.contains("/user/") && (path.endsWith("/about") || path.endsWith("/about.json"))) {
+        if (parsed.canConvert<QVariantMap>()) {
+            QVariantMap rootMap = parsed.toMap();
+            if (rootMap.contains("data") && rootMap["data"].canConvert<QVariantMap>()) {
+                emit userAboutLoaded(rootMap["data"].toMap());
+                return;
+            }
+        }
+    }
+
     // Subreddit about response
     if (path.endsWith("/about") || path.endsWith("/about.json")) {
         if (parsed.canConvert<QVariantMap>()) {
@@ -300,6 +354,8 @@ void RedditApiAdapter::onNetworkRequestCompleted(QNetworkReply *reply)
 
         if (path.contains("/search")) {
             emit searchLoaded(listing);
+        } else if (path.contains("/user/") && (path.contains("/submitted") || path.contains("/overview"))) {
+            emit userSubmittedLoaded(listing);
         } else if (path.contains("/r/") && !path.contains("/r/popular")) {
             emit subredditLoaded(listing);
         } else {

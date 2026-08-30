@@ -300,7 +300,7 @@ distclean: clean
 
 check: first
 
-C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe:
+C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe:
 	(cd $(QTDIR)/src/tools/moc && $(MAKE))
 
 mocclean: compiler_moc_header_clean compiler_moc_source_clean
@@ -312,131 +312,131 @@ compiler_moc_header_clean:
 	-$(DEL_FILE) moc_Encoding.cpp moc_JsonParser.cpp moc_UrlBuilder.cpp moc_HttpClient.cpp moc_NetworkManager.cpp moc_PlatformIntegration.cpp moc_RedditService.cpp moc_RedditController.cpp moc_RedditAuthSession.cpp moc_RedditComment.cpp moc_RedditListing.cpp moc_RedditMedia.cpp moc_RedditPost.cpp moc_RedditSubreddit.cpp moc_RedditUser.cpp moc_RedditRepository.cpp moc_IRedditApiAdapter.cpp moc_RedditApiAdapter.cpp moc_RedditMediaAdapter.cpp moc_RedditAuthAdapter.cpp moc_CacheStore.cpp moc_SessionStore.cpp moc_SettingsStore.cpp moc_CommentTree.cpp moc_FeedListingComponent.cpp moc_HomeFeedComponent.cpp moc_SubredditFeedComponent.cpp moc_PostPage.cpp moc_LightweightWebComponent.cpp moc_WebImageView.cpp
 moc_Encoding.cpp: compatibility/Encoding.h \
 		C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe
-	C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ compatibility/Encoding.h -o moc_Encoding.cpp
+	C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ compatibility/Encoding.h -o moc_Encoding.cpp
 
 moc_JsonParser.cpp: compatibility/JsonParser.h \
 		C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe
-	C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ compatibility/JsonParser.h -o moc_JsonParser.cpp
+	C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ compatibility/JsonParser.h -o moc_JsonParser.cpp
 
 moc_UrlBuilder.cpp: compatibility/UrlBuilder.h \
 		C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe
-	C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ compatibility/UrlBuilder.h -o moc_UrlBuilder.cpp
+	C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ compatibility/UrlBuilder.h -o moc_UrlBuilder.cpp
 
 moc_HttpClient.cpp: network/HttpClient.h \
 		C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe
-	C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ network/HttpClient.h -o moc_HttpClient.cpp
+	C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ network/HttpClient.h -o moc_HttpClient.cpp
 
 moc_NetworkManager.cpp: network/HttpClient.h \
 		network/NetworkError.h \
 		network/NetworkManager.h \
 		C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe
-	C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ network/NetworkManager.h -o moc_NetworkManager.cpp
+	C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ network/NetworkManager.h -o moc_NetworkManager.cpp
 
 moc_PlatformIntegration.cpp: platform/PlatformIntegration.h \
 		C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe
-	C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ platform/PlatformIntegration.h -o moc_PlatformIntegration.cpp
+	C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ platform/PlatformIntegration.h -o moc_PlatformIntegration.cpp
 
 moc_RedditService.cpp: reddit/RedditService.h \
 		C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe
-	C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ reddit/RedditService.h -o moc_RedditService.cpp
+	C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ reddit/RedditService.h -o moc_RedditService.cpp
 
 moc_RedditController.cpp: reddit/RedditService.h \
 		reddit/RedditController.h \
 		C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe
-	C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ reddit/RedditController.h -o moc_RedditController.cpp
+	C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ reddit/RedditController.h -o moc_RedditController.cpp
 
 moc_RedditAuthSession.cpp: reddit/Models/RedditAuthSession.h \
 		C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe
-	C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ reddit/Models/RedditAuthSession.h -o moc_RedditAuthSession.cpp
+	C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ reddit/Models/RedditAuthSession.h -o moc_RedditAuthSession.cpp
 
 moc_RedditComment.cpp: reddit/Models/RedditComment.h \
 		C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe
-	C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ reddit/Models/RedditComment.h -o moc_RedditComment.cpp
+	C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ reddit/Models/RedditComment.h -o moc_RedditComment.cpp
 
 moc_RedditListing.cpp: reddit/Models/RedditPost.h \
 		reddit/Models/RedditComment.h \
 		reddit/Models/RedditListing.h \
 		C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe
-	C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ reddit/Models/RedditListing.h -o moc_RedditListing.cpp
+	C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ reddit/Models/RedditListing.h -o moc_RedditListing.cpp
 
 moc_RedditMedia.cpp: reddit/Models/RedditMedia.h \
 		C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe
-	C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ reddit/Models/RedditMedia.h -o moc_RedditMedia.cpp
+	C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ reddit/Models/RedditMedia.h -o moc_RedditMedia.cpp
 
 moc_RedditPost.cpp: reddit/Models/RedditPost.h \
 		C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe
-	C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ reddit/Models/RedditPost.h -o moc_RedditPost.cpp
+	C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ reddit/Models/RedditPost.h -o moc_RedditPost.cpp
 
 moc_RedditSubreddit.cpp: reddit/Models/RedditSubreddit.h \
 		C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe
-	C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ reddit/Models/RedditSubreddit.h -o moc_RedditSubreddit.cpp
+	C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ reddit/Models/RedditSubreddit.h -o moc_RedditSubreddit.cpp
 
 moc_RedditUser.cpp: reddit/Models/RedditUser.h \
 		C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe
-	C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ reddit/Models/RedditUser.h -o moc_RedditUser.cpp
+	C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ reddit/Models/RedditUser.h -o moc_RedditUser.cpp
 
 moc_RedditRepository.cpp: reddit/Repository/RedditRepository.h \
 		C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe
-	C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ reddit/Repository/RedditRepository.h -o moc_RedditRepository.cpp
+	C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ reddit/Repository/RedditRepository.h -o moc_RedditRepository.cpp
 
 moc_IRedditApiAdapter.cpp: reddit/adapters/IRedditApiAdapter.h \
 		C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe
-	C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ reddit/adapters/IRedditApiAdapter.h -o moc_IRedditApiAdapter.cpp
+	C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ reddit/adapters/IRedditApiAdapter.h -o moc_IRedditApiAdapter.cpp
 
 moc_RedditApiAdapter.cpp: reddit/adapters/IRedditApiAdapter.h \
 		reddit/adapters/RedditApiAdapter.h \
 		C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe
-	C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ reddit/adapters/RedditApiAdapter.h -o moc_RedditApiAdapter.cpp
+	C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ reddit/adapters/RedditApiAdapter.h -o moc_RedditApiAdapter.cpp
 
 moc_RedditMediaAdapter.cpp: reddit/adapters/media/RedditMediaAdapter.h \
 		C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe
-	C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ reddit/adapters/media/RedditMediaAdapter.h -o moc_RedditMediaAdapter.cpp
+	C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ reddit/adapters/media/RedditMediaAdapter.h -o moc_RedditMediaAdapter.cpp
 
 moc_RedditAuthAdapter.cpp: reddit/auth/RedditAuthAdapter.h \
 		C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe
-	C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ reddit/auth/RedditAuthAdapter.h -o moc_RedditAuthAdapter.cpp
+	C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ reddit/auth/RedditAuthAdapter.h -o moc_RedditAuthAdapter.cpp
 
 moc_CacheStore.cpp: storage/CacheStore.h \
 		C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe
-	C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ storage/CacheStore.h -o moc_CacheStore.cpp
+	C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ storage/CacheStore.h -o moc_CacheStore.cpp
 
 moc_SessionStore.cpp: storage/SessionStore.h \
 		C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe
-	C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ storage/SessionStore.h -o moc_SessionStore.cpp
+	C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ storage/SessionStore.h -o moc_SessionStore.cpp
 
 moc_SettingsStore.cpp: storage/SettingsStore.h \
 		C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe
-	C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ storage/SettingsStore.h -o moc_SettingsStore.cpp
+	C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ storage/SettingsStore.h -o moc_SettingsStore.cpp
 
 moc_CommentTree.cpp: ui/components/comments/CommentTree.h \
 		C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe
-	C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ ui/components/comments/CommentTree.h -o moc_CommentTree.cpp
+	C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ ui/components/comments/CommentTree.h -o moc_CommentTree.cpp
 
 moc_FeedListingComponent.cpp: ui/components/feeds/FeedListingComponent.h \
 		C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe
-	C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ ui/components/feeds/FeedListingComponent.h -o moc_FeedListingComponent.cpp
+	C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ ui/components/feeds/FeedListingComponent.h -o moc_FeedListingComponent.cpp
 
 moc_HomeFeedComponent.cpp: ui/components/feeds/FeedListingComponent.h \
 		ui/components/feeds/HomeFeedComponent.h \
 		C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe
-	C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ ui/components/feeds/HomeFeedComponent.h -o moc_HomeFeedComponent.cpp
+	C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ ui/components/feeds/HomeFeedComponent.h -o moc_HomeFeedComponent.cpp
 
 moc_SubredditFeedComponent.cpp: ui/components/feeds/FeedListingComponent.h \
 		ui/components/feeds/SubredditFeedComponent.h \
 		C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe
-	C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ ui/components/feeds/SubredditFeedComponent.h -o moc_SubredditFeedComponent.cpp
+	C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ ui/components/feeds/SubredditFeedComponent.h -o moc_SubredditFeedComponent.cpp
 
 moc_PostPage.cpp: ui/components/post/PostPage.h \
 		C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe
-	C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ ui/components/post/PostPage.h -o moc_PostPage.cpp
+	C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ ui/components/post/PostPage.h -o moc_PostPage.cpp
 
 moc_LightweightWebComponent.cpp: ui/components/web/LightweightWebComponent.h \
 		C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe
-	C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ ui/components/web/LightweightWebComponent.h -o moc_LightweightWebComponent.cpp
+	C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ ui/components/web/LightweightWebComponent.h -o moc_LightweightWebComponent.cpp
 
 moc_WebImageView.cpp: ui/components/WebImageView.h \
 		C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe
-	C:/bbndk_api/target_10_3_1_995/qnx6/../../host/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ ui/components/WebImageView.h -o moc_WebImageView.cpp
+	C:/bbndk_api/host_10_3_1_12/win32/x86/usr/bin/moc.exe $(DEFINES) $(INCPATH) -D__QNXNTO__ ui/components/WebImageView.h -o moc_WebImageView.cpp
 
 compiler_rcc_make_all:
 compiler_rcc_clean:

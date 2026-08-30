@@ -24,26 +24,94 @@ Page {
         pushPage(vidPage);
     }
 
-    function openImageViewer() {
+    function openImageViewer(initialIdx) {
         var imgPage = imageViewerComponent.createObject();
         if (!imgPage) return;
-        imgPage.imageUrl = _reddit.activePost.url ? _reddit.activePost.url : (_reddit.activePost.previewImage ? _reddit.activePost.previewImage : _reddit.activePost.thumbnail);
+        if (_reddit.activePost.isGallery === true && _reddit.activePost.galleryImages && _reddit.activePost.galleryImages.length > 0) {
+            imgPage.imageList = _reddit.activePost.galleryImages;
+            imgPage.currentIndex = (typeof initialIdx === "number" ? initialIdx : 0);
+        } else {
+            var singleUrl = _reddit.activePost.url ? _reddit.activePost.url : (_reddit.activePost.previewImage ? _reddit.activePost.previewImage : _reddit.activePost.thumbnail);
+            imgPage.imageList = [ singleUrl ];
+            imgPage.currentIndex = 0;
+        }
         imgPage.imageTitle = _reddit.activePost.title ? _reddit.activePost.title : "Image";
         pushPage(imgPage);
     }
 
-    // Q10 Hardware Keyboard Navigation for Post Details & Comments
+    function openUserProfile(username) {
+        if (!username || username.length === 0) return;
+        _reddit.loadUserProfile(username);
+        var userPage = userProfileComponent.createObject();
+        pushPage(userPage);
+    }
+
+    // Q10 / Classic / Passport Hardware Keyboard Navigation for Post Details & Comments
     keyListeners: [
         KeyListener {
             onKeyPressed: {
-                if (event.key == 116 || event.key == 84) { // 't' or 'T' -> Top of Post
+                var k = event.key;
+                if (k == 116 || k == 84) { // 't' or 'T' -> Top of Post
                     detailListView.scrollToPosition(ScrollPosition.Beginning, ScrollAnimation.Smooth);
-                } else if (event.key == 98 || event.key == 66 || event.key == 32) { // 'b', 'B', Space -> Page Down
+                } else if (k == 98 || k == 66 || k == 32) { // 'b', 'B', Space -> Page Down
                     detailListView.scrollToPosition(ScrollPosition.Next, ScrollAnimation.Smooth);
-                } else if (event.key == 106 || event.key == 74) { // 'j' or 'J' -> Scroll Down
+                } else if (k == 106 || k == 74) { // 'j' or 'J' -> Scroll Down
                     detailListView.scrollToPosition(ScrollPosition.Next, ScrollAnimation.Smooth);
-                } else if (event.key == 107 || event.key == 75) { // 'k' or 'K' -> Scroll Up
+                } else if (k == 107 || k == 75) { // 'k' or 'K' -> Scroll Up
                     detailListView.scrollToPosition(ScrollPosition.Previous, ScrollAnimation.Smooth);
+                } else if (k == 99 || k == 67) { // 'c' or 'C' -> Jump to Comments
+                    if (_reddit.commentsModel.size() > 1) {
+                        detailListView.scrollToItem([1], ScrollAnimation.Smooth);
+                    }
+                } else if (k == 110 || k == 78) { // 'n' or 'N' -> Next Root Comment
+                    var nextIdx = _reddit.getNextRootCommentIndex(currentCommentIndex);
+                    if (nextIdx >= 1) {
+                        currentCommentIndex = nextIdx;
+                        detailListView.scrollToItem([nextIdx], ScrollAnimation.Smooth);
+                    } else {
+                        var wrapIdx = _reddit.getNextRootCommentIndex(0);
+                        if (wrapIdx >= 1) {
+                            currentCommentIndex = wrapIdx;
+                            detailListView.scrollToItem([wrapIdx], ScrollAnimation.Smooth);
+                        }
+                    }
+                } else if (k == 112 || k == 80) { // 'p' or 'P' -> Previous Root Comment
+                    var prevIdx = _reddit.getPreviousRootCommentIndex(currentCommentIndex);
+                    if (prevIdx >= 1) {
+                        currentCommentIndex = prevIdx;
+                        detailListView.scrollToItem([prevIdx], ScrollAnimation.Smooth);
+                    }
+                } else if (k == 115 || k == 83) { // 's' or 'S' -> Save Post
+                    _reddit.toggleSavePost(_reddit.activePost);
+                } else if (k == 114 || k == 82) { // 'r' or 'R' -> Refresh
+                    if (_reddit.activePost.id) {
+                        currentCommentIndex = -1;
+                        _reddit.loadPost(_reddit.activePost.id);
+                    }
+                } else if (k == 111 || k == 79) { // 'o' or 'O' -> Open Link
+                    if (_reddit.activePost.url) _reddit.openBrowser(_reddit.activePost.url);
+                } else if (k == 119 || k == 87) { // 'w' or 'W' -> Open Reddit Web
+                    if (_reddit.activePost.permalink) _reddit.openBrowser(_reddit.activePost.permalink);
+                } else if (k == 118 || k == 86 || k == 103 || k == 71) { // 'v' / 'V' / 'g' / 'G' -> Open Media / Gallery
+                    if (_reddit.activePost.isGallery === true) {
+                        postDetailPage.openImageViewer(0);
+                    } else if (_reddit.activePost.isVideoPost === true) {
+                        postDetailPage.openVideoPlayer();
+                    } else if (_reddit.activePost.isImagePost === true) {
+                        postDetailPage.openImageViewer(0);
+                    }
+                } else if (k == 49) { // '1' -> Sort Best
+                    _reddit.loadCommentsWithSort("confidence");
+                } else if (k == 50) { // '2' -> Sort Top
+                    _reddit.loadCommentsWithSort("top");
+                } else if (k == 51) { // '3' -> Sort New
+                    _reddit.loadCommentsWithSort("new");
+                } else if (k == 52) { // '4' -> Sort Controversial
+                    _reddit.loadCommentsWithSort("controversial");
+                } else if (k == 53) { // '5' -> Sort Q&A
+                    _reddit.loadCommentsWithSort("qa");
+                } else if (k == 54) { // '6' -> Sort Old
+                    _reddit.loadCommentsWithSort("old");
                 }
             }
         }
@@ -140,11 +208,15 @@ Page {
         layout: DockLayout {}
         horizontalAlignment: HorizontalAlignment.Fill
         verticalAlignment: VerticalAlignment.Fill
-        background: Color.create("#000000") // AMOLED pitch black
+        background: Color.create(_reddit.backgroundColor)
 
         ListView {
             id: detailListView
             scrollRole: ScrollRole.Main
+            property string themeAccent: _reddit.accentColor
+            property string themeBackground: _reddit.backgroundColor
+            property string themeSurface: _reddit.surfaceColor
+            property string themeCardBackground: _reddit.cardBackgroundColor
             dataModel: _reddit.commentsModel
             horizontalAlignment: HorizontalAlignment.Fill
             verticalAlignment: VerticalAlignment.Fill
@@ -171,8 +243,9 @@ Page {
                     type: "post"
                     Container {
                         id: postItemRoot
+                        property int galleryIndex: 0
                         horizontalAlignment: HorizontalAlignment.Fill
-                        background: Color.create("#101010")
+                        background: Color.create(postItemRoot.ListItem.view.themeSurface)
                         topPadding: 16.0
                         bottomPadding: 16.0
                         leftPadding: 16.0
@@ -190,13 +263,21 @@ Page {
                                 text: ListItemData.subreddit ? (ListItemData.subreddit.indexOf("r/") === 0 ? ListItemData.subreddit : ("r/" + ListItemData.subreddit)) : ""
                                 textStyle.fontWeight: FontWeight.Bold
                                 textStyle.fontSize: FontSize.Small
-                                textStyle.color: Color.create("#FF4500")
+                                textStyle.color: Color.create(postItemRoot.ListItem.view.themeAccent)
                             }
 
                             Label {
                                 text: " • u/" + (ListItemData.author ? ListItemData.author : "")
                                 textStyle.fontSize: FontSize.XSmall
-                                textStyle.color: Color.create("#AAAAAA")
+                                textStyle.color: Color.create(postItemRoot.ListItem.view.themeAccent)
+                                textStyle.fontWeight: FontWeight.Bold
+                                gestureHandlers: [
+                                    TapHandler {
+                                        onTapped: {
+                                            postDetailPage.openUserProfile(ListItemData.author);
+                                        }
+                                    }
+                                ]
                             }
 
                             Label {
@@ -206,13 +287,31 @@ Page {
                             }
                         }
 
-                        // Badges Row (Stickied, NSFW, Flair, Domain)
+                        // Badges Row (Gallery, Stickied, NSFW, Flair, Domain)
                         Container {
                             layout: StackLayout {
                                 orientation: LayoutOrientation.LeftToRight
                             }
                             horizontalAlignment: HorizontalAlignment.Fill
                             bottomPadding: 8.0
+
+                            // Gallery Badge
+                            Container {
+                                visible: (ListItemData.isGallery === true)
+                                background: Color.create("#7B1FA2")
+                                leftPadding: 6.0
+                                rightPadding: 6.0
+                                topPadding: 2.0
+                                bottomPadding: 2.0
+                                rightMargin: 8.0
+
+                                Label {
+                                    text: "🖼️ " + (ListItemData.galleryCount ? ListItemData.galleryCount : "") + " PHOTOS"
+                                    textStyle.fontSize: FontSize.XSmall
+                                    textStyle.fontWeight: FontWeight.Bold
+                                    textStyle.color: Color.White
+                                }
+                            }
 
                             // Stickied / Pinned Badge
                             Container {
@@ -335,9 +434,97 @@ Page {
                             }
                         }
 
-                        // Thumbnail / Media Preview (Images & Videos)
+                        // ==========================================
+                        // GALLERY CAROUSEL (FOR MULTI-IMAGE POSTS)
+                        // ==========================================
                         Container {
-                            visible: (ListItemData.isImagePost === true || ListItemData.isVideoPost === true)
+                            visible: (ListItemData.isGallery === true && ListItemData.galleryImages && ListItemData.galleryImages.length > 0)
+                            horizontalAlignment: HorizontalAlignment.Center
+                            bottomMargin: 12.0
+
+                            Container {
+                                layout: DockLayout {}
+                                horizontalAlignment: HorizontalAlignment.Center
+
+                                WebImageView {
+                                    url: (ListItemData.galleryImages && ListItemData.galleryImages.length > postItemRoot.galleryIndex) ? ListItemData.galleryImages[postItemRoot.galleryIndex] : (ListItemData.previewImage ? ListItemData.previewImage : "")
+                                    preferredHeight: 380.0
+                                    scalingMethod: ScalingMethod.AspectFit
+                                    horizontalAlignment: HorizontalAlignment.Center
+                                }
+
+                                // Photo X of Y Badge
+                                Container {
+                                    horizontalAlignment: HorizontalAlignment.Right
+                                    verticalAlignment: VerticalAlignment.Top
+                                    topMargin: 8.0
+                                    rightMargin: 8.0
+                                    background: Color.create("#CC000000")
+                                    topPadding: 4.0
+                                    bottomPadding: 4.0
+                                    leftPadding: 8.0
+                                    rightPadding: 8.0
+
+                                    Label {
+                                        text: (postItemRoot.galleryIndex + 1) + " / " + (ListItemData.galleryImages ? ListItemData.galleryImages.length : "1")
+                                        textStyle.fontSize: FontSize.XSmall
+                                        textStyle.fontWeight: FontWeight.Bold
+                                        textStyle.color: Color.White
+                                    }
+                                }
+
+                                // Full screen tap gesture on image
+                                gestureHandlers: [
+                                    TapHandler {
+                                        onTapped: {
+                                            postDetailPage.openImageViewer(postItemRoot.galleryIndex);
+                                        }
+                                    }
+                                ]
+                            }
+
+                            // Carousel Controls (Prev, Full Screen, Next)
+                            Container {
+                                layout: StackLayout {
+                                    orientation: LayoutOrientation.LeftToRight
+                                }
+                                horizontalAlignment: HorizontalAlignment.Center
+                                topMargin: 8.0
+
+                                Button {
+                                    text: "◀ Prev"
+                                    enabled: (postItemRoot.galleryIndex > 0)
+                                    onClicked: {
+                                        if (postItemRoot.galleryIndex > 0) {
+                                            postItemRoot.galleryIndex = postItemRoot.galleryIndex - 1;
+                                        }
+                                    }
+                                }
+
+                                Button {
+                                    text: "🔍 Full Gallery"
+                                    onClicked: {
+                                        postDetailPage.openImageViewer(postItemRoot.galleryIndex);
+                                    }
+                                }
+
+                                Button {
+                                    text: "Next ▶"
+                                    enabled: (ListItemData.galleryImages && postItemRoot.galleryIndex < (ListItemData.galleryImages.length - 1))
+                                    onClicked: {
+                                        if (ListItemData.galleryImages && postItemRoot.galleryIndex < (ListItemData.galleryImages.length - 1)) {
+                                            postItemRoot.galleryIndex = postItemRoot.galleryIndex + 1;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // ==========================================
+                        // SINGLE IMAGE / VIDEO PREVIEW (NON-GALLERY)
+                        // ==========================================
+                        Container {
+                            visible: (ListItemData.isGallery !== true && (ListItemData.isImagePost === true || ListItemData.isVideoPost === true))
                             horizontalAlignment: HorizontalAlignment.Center
                             bottomMargin: 12.0
 
@@ -392,7 +579,7 @@ Page {
                                     visible: (ListItemData.isImagePost === true && ListItemData.isVideoPost !== true)
                                     text: "View Full Image"
                                     onClicked: {
-                                        postDetailPage.openImageViewer();
+                                        postDetailPage.openImageViewer(0);
                                     }
                                 }
                             }
@@ -421,7 +608,8 @@ Page {
                         // Post Selftext Body
                         Label {
                             visible: (ListItemData.selftext && ListItemData.selftext.length > 0 && (ListItemData.showSpoiler === true || !ListItemData.hasSpoiler))
-                            text: ListItemData.selftext ? ListItemData.selftext : ""
+                            text: ListItemData.selftextHtml ? ListItemData.selftextHtml : (ListItemData.selftext ? ListItemData.selftext : "")
+                            textFormat: TextFormat.Html
                             textStyle.fontSize: FontSize.Medium
                             textStyle.color: Color.create("#E8E8E8")
                             multiline: true
@@ -445,37 +633,160 @@ Page {
                             bottomMargin: 8.0
                         }
 
-                        // Comments Discussion Header
+                        // Comments Discussion Header & Sort Selector
                         Container {
-                            layout: StackLayout {
-                                orientation: LayoutOrientation.LeftToRight
-                            }
                             horizontalAlignment: HorizontalAlignment.Fill
+                            topMargin: 4.0
 
-                            Label {
-                                text: "DISCUSSION"
-                                textStyle.fontSize: FontSize.Small
-                                textStyle.fontWeight: FontWeight.Bold
-                                textStyle.color: Color.create("#FF4500")
-                                verticalAlignment: VerticalAlignment.Center
+                            Container {
+                                layout: StackLayout {
+                                    orientation: LayoutOrientation.LeftToRight
+                                }
+                                horizontalAlignment: HorizontalAlignment.Fill
+                                bottomPadding: 6.0
+
+                                Label {
+                                    text: "DISCUSSION"
+                                    textStyle.fontSize: FontSize.Small
+                                    textStyle.fontWeight: FontWeight.Bold
+                                    textStyle.color: Color.create(postItemRoot.ListItem.view.themeAccent)
+                                    verticalAlignment: VerticalAlignment.Center
+                                }
+
+                                ActivityIndicator {
+                                    visible: _reddit.isLoading
+                                    running: _reddit.isLoading
+                                    preferredWidth: 28.0
+                                    preferredHeight: 28.0
+                                    verticalAlignment: VerticalAlignment.Center
+                                    leftMargin: 10.0
+                                }
+
+                                Label {
+                                    visible: _reddit.isLoading
+                                    text: "Loading comments..."
+                                    textStyle.fontSize: FontSize.XSmall
+                                    textStyle.color: Color.create("#777777")
+                                    verticalAlignment: VerticalAlignment.Center
+                                    leftMargin: 8.0
+                                }
                             }
 
-                            ActivityIndicator {
-                                visible: _reddit.isLoading
-                                running: _reddit.isLoading
-                                preferredWidth: 28.0
-                                preferredHeight: 28.0
-                                verticalAlignment: VerticalAlignment.Center
-                                leftMargin: 10.0
-                            }
+                            // Horizontal Scrollable Comment Sort Chips
+                            ScrollView {
+                                scrollViewProperties {
+                                    scrollMode: ScrollMode.Horizontal
+                                }
+                                horizontalAlignment: HorizontalAlignment.Fill
 
-                            Label {
-                                visible: _reddit.isLoading
-                                text: "Loading comments..."
-                                textStyle.fontSize: FontSize.XSmall
-                                textStyle.color: Color.create("#777777")
-                                verticalAlignment: VerticalAlignment.Center
-                                leftMargin: 8.0
+                                Container {
+                                    layout: StackLayout {
+                                        orientation: LayoutOrientation.LeftToRight
+                                    }
+                                    topPadding: 2.0
+                                    bottomPadding: 6.0
+
+                                    // Best
+                                    Container {
+                                        background: (_reddit.commentSort === "confidence" || _reddit.commentSort === "best") ? Color.create(postItemRoot.ListItem.view.themeAccent) : Color.create(postItemRoot.ListItem.view.themeCardBackground)
+                                        leftPadding: 8.0
+                                        rightPadding: 8.0
+                                        topPadding: 4.0
+                                        bottomPadding: 4.0
+                                        rightMargin: 6.0
+                                        Label {
+                                            text: "🌟 Best"
+                                            textStyle.fontSize: FontSize.XSmall
+                                            textStyle.fontWeight: FontWeight.Bold
+                                            textStyle.color: (_reddit.commentSort === "confidence" || _reddit.commentSort === "best") ? Color.White : Color.create("#D7DADC")
+                                        }
+                                        gestureHandlers: [ TapHandler { onTapped: { _reddit.loadCommentsWithSort("confidence"); } } ]
+                                    }
+
+                                    // Top
+                                    Container {
+                                        background: (_reddit.commentSort === "top") ? Color.create(postItemRoot.ListItem.view.themeAccent) : Color.create(postItemRoot.ListItem.view.themeCardBackground)
+                                        leftPadding: 8.0
+                                        rightPadding: 8.0
+                                        topPadding: 4.0
+                                        bottomPadding: 4.0
+                                        rightMargin: 6.0
+                                        Label {
+                                            text: "🔥 Top"
+                                            textStyle.fontSize: FontSize.XSmall
+                                            textStyle.fontWeight: FontWeight.Bold
+                                            textStyle.color: (_reddit.commentSort === "top") ? Color.White : Color.create("#D7DADC")
+                                        }
+                                        gestureHandlers: [ TapHandler { onTapped: { _reddit.loadCommentsWithSort("top"); } } ]
+                                    }
+
+                                    // New
+                                    Container {
+                                        background: (_reddit.commentSort === "new") ? Color.create(postItemRoot.ListItem.view.themeAccent) : Color.create(postItemRoot.ListItem.view.themeCardBackground)
+                                        leftPadding: 8.0
+                                        rightPadding: 8.0
+                                        topPadding: 4.0
+                                        bottomPadding: 4.0
+                                        rightMargin: 6.0
+                                        Label {
+                                            text: "✨ New"
+                                            textStyle.fontSize: FontSize.XSmall
+                                            textStyle.fontWeight: FontWeight.Bold
+                                            textStyle.color: (_reddit.commentSort === "new") ? Color.White : Color.create("#D7DADC")
+                                        }
+                                        gestureHandlers: [ TapHandler { onTapped: { _reddit.loadCommentsWithSort("new"); } } ]
+                                    }
+
+                                    // Controversial
+                                    Container {
+                                        background: (_reddit.commentSort === "controversial") ? Color.create(postItemRoot.ListItem.view.themeAccent) : Color.create(postItemRoot.ListItem.view.themeCardBackground)
+                                        leftPadding: 8.0
+                                        rightPadding: 8.0
+                                        topPadding: 4.0
+                                        bottomPadding: 4.0
+                                        rightMargin: 6.0
+                                        Label {
+                                            text: "⚡ Controversial"
+                                            textStyle.fontSize: FontSize.XSmall
+                                            textStyle.fontWeight: FontWeight.Bold
+                                            textStyle.color: (_reddit.commentSort === "controversial") ? Color.White : Color.create("#D7DADC")
+                                        }
+                                        gestureHandlers: [ TapHandler { onTapped: { _reddit.loadCommentsWithSort("controversial"); } } ]
+                                    }
+
+                                    // Q&A
+                                    Container {
+                                        background: (_reddit.commentSort === "qa") ? Color.create(postItemRoot.ListItem.view.themeAccent) : Color.create(postItemRoot.ListItem.view.themeCardBackground)
+                                        leftPadding: 8.0
+                                        rightPadding: 8.0
+                                        topPadding: 4.0
+                                        bottomPadding: 4.0
+                                        rightMargin: 6.0
+                                        Label {
+                                            text: "❓ Q&A"
+                                            textStyle.fontSize: FontSize.XSmall
+                                            textStyle.fontWeight: FontWeight.Bold
+                                            textStyle.color: (_reddit.commentSort === "qa") ? Color.White : Color.create("#D7DADC")
+                                        }
+                                        gestureHandlers: [ TapHandler { onTapped: { _reddit.loadCommentsWithSort("qa"); } } ]
+                                    }
+
+                                    // Old
+                                    Container {
+                                        background: (_reddit.commentSort === "old") ? Color.create(postItemRoot.ListItem.view.themeAccent) : Color.create(postItemRoot.ListItem.view.themeCardBackground)
+                                        leftPadding: 8.0
+                                        rightPadding: 8.0
+                                        topPadding: 4.0
+                                        bottomPadding: 4.0
+                                        Label {
+                                            text: "⏳ Old"
+                                            textStyle.fontSize: FontSize.XSmall
+                                            textStyle.fontWeight: FontWeight.Bold
+                                            textStyle.color: (_reddit.commentSort === "old") ? Color.White : Color.create("#D7DADC")
+                                        }
+                                        gestureHandlers: [ TapHandler { onTapped: { _reddit.loadCommentsWithSort("old"); } } ]
+                                    }
+                                }
                             }
                         }
                     }
@@ -489,7 +800,7 @@ Page {
                     Container {
                         id: commentItemRoot
                         horizontalAlignment: HorizontalAlignment.Fill
-                        background: ListItemData.isOp ? Color.create("#001122") : (ListItemData.isMod ? Color.create("#001A0E") : Color.create("#000000"))
+                        background: ListItemData.isOp ? Color.create("#001122") : (ListItemData.isMod ? Color.create("#001A0E") : Color.create(commentItemRoot.ListItem.view.themeBackground))
                         topPadding: 8.0
                         bottomPadding: 8.0
                         leftPadding: 12.0 + (ListItemData.indent ? ListItemData.indent : 0.0)
@@ -528,6 +839,15 @@ Page {
                                         textStyle.fontSize: FontSize.XSmall
                                         textStyle.fontWeight: FontWeight.Bold
                                         textStyle.color: ListItemData.isOp ? Color.create("#3399FF") : (ListItemData.isMod ? Color.create("#00CC66") : Color.create("#DDDDDD"))
+                                        gestureHandlers: [
+                                            TapHandler {
+                                                onTapped: {
+                                                    if (ListItemData.author && ListItemData.author !== "[deleted]") {
+                                                        postDetailPage.openUserProfile(ListItemData.author);
+                                                    }
+                                                }
+                                            }
+                                        ]
                                     }
 
                                     // OP Badge
@@ -588,7 +908,8 @@ Page {
                                 // Expanded Comment Body Text
                                 Label {
                                     visible: (!ListItemData.isCollapsed && (ListItemData.showSpoiler === true || !ListItemData.hasSpoiler))
-                                    text: ListItemData.body ? ListItemData.body : ""
+                                    text: ListItemData.bodyHtml ? ListItemData.bodyHtml : (ListItemData.body ? ListItemData.body : "")
+                                    textFormat: TextFormat.Html
                                     textStyle.fontSize: FontSize.Small
                                     textStyle.color: Color.create("#D0D0D0")
                                     multiline: true
@@ -638,6 +959,10 @@ Page {
         ComponentDefinition {
             id: videoPlayerComponent
             source: "VideoPlayerPage.qml"
+        },
+        ComponentDefinition {
+            id: userProfileComponent
+            source: "UserProfilePage.qml"
         }
     ]
 }

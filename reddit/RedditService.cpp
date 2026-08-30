@@ -12,6 +12,8 @@ RedditService::RedditService(IRedditApiAdapter *adapter, QObject *parent)
         connect(m_adapter, SIGNAL(homeLoaded(Reddit::RedditListing*)), this, SLOT(onHomeLoaded(Reddit::RedditListing*)));
         connect(m_adapter, SIGNAL(subredditLoaded(Reddit::RedditListing*)), this, SLOT(onSubredditLoaded(Reddit::RedditListing*)));
         connect(m_adapter, SIGNAL(subredditAboutLoaded(QVariantMap)), this, SLOT(onSubredditAboutLoaded(QVariantMap)));
+        connect(m_adapter, SIGNAL(userAboutLoaded(QVariantMap)), this, SLOT(onUserAboutLoaded(QVariantMap)));
+        connect(m_adapter, SIGNAL(userSubmittedLoaded(Reddit::RedditListing*)), this, SLOT(onUserSubmittedLoaded(Reddit::RedditListing*)));
         connect(m_adapter, SIGNAL(postLoaded(Reddit::RedditPost*)), this, SLOT(onPostLoaded(Reddit::RedditPost*)));
         connect(m_adapter, SIGNAL(commentsLoaded(Reddit::RedditListing*)), this, SLOT(onCommentsLoaded(Reddit::RedditListing*)));
         connect(m_adapter, SIGNAL(searchLoaded(Reddit::RedditListing*)), this, SLOT(onSearchLoaded(Reddit::RedditListing*)));
@@ -81,6 +83,20 @@ void RedditService::loadSubredditAbout(const QString &name)
     }
 }
 
+void RedditService::loadUserAbout(const QString &username)
+{
+    if (m_adapter) {
+        m_adapter->loadUserAbout(username);
+    }
+}
+
+void RedditService::loadUserSubmitted(const QString &username, int limit)
+{
+    if (m_adapter) {
+        m_adapter->loadUserSubmitted(username, limit);
+    }
+}
+
 void RedditService::loadPost(const QString &id)
 {
     if (m_adapter) {
@@ -90,25 +106,35 @@ void RedditService::loadPost(const QString &id)
 
 void RedditService::loadComments(const QString &id)
 {
-    loadComments(id, 50);
+    loadComments(id, QString(), 50);
 }
 
 void RedditService::loadComments(const QString &id, int limit)
 {
+    loadComments(id, QString(), 50);
+}
+
+void RedditService::loadComments(const QString &id, const QString &sort, int limit)
+{
     if (m_adapter) {
-        m_adapter->loadComments(id, limit);
+        m_adapter->loadComments(id, sort, limit);
     }
 }
 
 void RedditService::search(const QString &query)
 {
-    search(query, QString(), 25);
+    search(query, QString(), "relevance", "all", QString(), 25);
 }
 
 void RedditService::search(const QString &query, const QString &after, int limit)
 {
+    search(query, QString(), "relevance", "all", after, limit);
+}
+
+void RedditService::search(const QString &query, const QString &subreddit, const QString &sort, const QString &timeFilter, const QString &after, int limit)
+{
     if (m_adapter) {
-        m_adapter->search(query, after, limit);
+        m_adapter->search(query, subreddit, sort, timeFilter, after, limit);
     }
 }
 
@@ -170,6 +196,16 @@ void RedditService::onSubredditLoaded(RedditListing *listing)
 void RedditService::onSubredditAboutLoaded(const QVariantMap &aboutData)
 {
     emit subredditAboutLoaded(aboutData);
+}
+
+void RedditService::onUserAboutLoaded(const QVariantMap &userData)
+{
+    emit userAboutLoaded(userData);
+}
+
+void RedditService::onUserSubmittedLoaded(RedditListing *listing)
+{
+    emit userSubmittedLoaded(listing);
 }
 
 void RedditService::onPostLoaded(RedditPost *post)

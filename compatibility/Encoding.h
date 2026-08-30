@@ -17,6 +17,9 @@ public:
     static QString htmlEscape(const QString &text);
     static QString htmlUnescape(const QString &text);
 
+    // Markdown Parser
+    static QString markdownToHtml(const QString &markdown);
+
     // Base64 encode/decode (basic)
     static QString base64Encode(const QString &text);
     static QString base64Decode(const QString &text);

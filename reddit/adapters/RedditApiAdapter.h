@@ -23,8 +23,10 @@ public:
     virtual void loadSubreddit(const QString &name, int limit = 25);
     virtual void loadSortedSubreddit(const QString &name, const QString &sort, const QString &timeFilter = QString(), const QString &after = QString(), int limit = 25);
     virtual void loadSubredditAbout(const QString &name);
+    virtual void loadUserAbout(const QString &username);
+    virtual void loadUserSubmitted(const QString &username, int limit = 25);
     virtual void loadPost(const QString &id);
-    virtual void loadComments(const QString &id, int limit = 50);
+    virtual void loadComments(const QString &id, const QString &sort = QString(), int limit = 50);
 
     virtual void vote(const QString &id, int direction);
     virtual void savePost(const QString &id);
@@ -35,6 +37,7 @@ public:
 
     virtual void search(const QString &query);
     virtual void search(const QString &query, const QString &after, int limit = 25);
+    virtual void search(const QString &query, const QString &subreddit, const QString &sort, const QString &timeFilter, const QString &after = QString(), int limit = 25);
 
 public slots:
     void onNetworkRequestCompleted(QNetworkReply *reply);

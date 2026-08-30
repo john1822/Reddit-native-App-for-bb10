@@ -22,22 +22,24 @@ static const uint qt_meta_data_Reddit__IRedditApiAdapter[] = {
        6,       // revision
        0,       // classname
        0,    0, // classinfo
-       8,   14, // methods
+      10,   14, // methods
        0,    0, // properties
        0,    0, // enums/sets
        0,    0, // constructors
        0,       // flags
-       8,       // signalCount
+      10,       // signalCount
 
  // signals: signature, parameters, type, tag, flags
       35,   27,   26,   26, 0x05,
       70,   27,   26,   26, 0x05,
      120,  110,   26,   26, 0x05,
-     159,  154,   26,   26, 0x05,
-     191,   27,   26,   26, 0x05,
-     230,   27,   26,   26, 0x05,
-     273,  267,   26,   26, 0x05,
-     296,   26,   26,   26, 0x05,
+     163,  154,   26,   26, 0x05,
+     192,   27,   26,   26, 0x05,
+     241,  236,   26,   26, 0x05,
+     273,   27,   26,   26, 0x05,
+     312,   27,   26,   26, 0x05,
+     355,  349,   26,   26, 0x05,
+     378,   26,   26,   26, 0x05,
 
        0        // eod
 };
@@ -47,6 +49,8 @@ static const char qt_meta_stringdata_Reddit__IRedditApiAdapter[] = {
     "homeLoaded(Reddit::RedditListing*)\0"
     "subredditLoaded(Reddit::RedditListing*)\0"
     "aboutData\0subredditAboutLoaded(QVariantMap)\0"
+    "userData\0userAboutLoaded(QVariantMap)\0"
+    "userSubmittedLoaded(Reddit::RedditListing*)\0"
     "post\0postLoaded(Reddit::RedditPost*)\0"
     "commentsLoaded(Reddit::RedditListing*)\0"
     "searchLoaded(Reddit::RedditListing*)\0"
@@ -63,11 +67,13 @@ void Reddit::IRedditApiAdapter::qt_static_metacall(QObject *_o, QMetaObject::Cal
         case 0: _t->homeLoaded((*reinterpret_cast< Reddit::RedditListing*(*)>(_a[1]))); break;
         case 1: _t->subredditLoaded((*reinterpret_cast< Reddit::RedditListing*(*)>(_a[1]))); break;
         case 2: _t->subredditAboutLoaded((*reinterpret_cast< const QVariantMap(*)>(_a[1]))); break;
-        case 3: _t->postLoaded((*reinterpret_cast< Reddit::RedditPost*(*)>(_a[1]))); break;
-        case 4: _t->commentsLoaded((*reinterpret_cast< Reddit::RedditListing*(*)>(_a[1]))); break;
-        case 5: _t->searchLoaded((*reinterpret_cast< Reddit::RedditListing*(*)>(_a[1]))); break;
-        case 6: _t->errorOccurred((*reinterpret_cast< const QString(*)>(_a[1]))); break;
-        case 7: _t->authenticationRequired(); break;
+        case 3: _t->userAboutLoaded((*reinterpret_cast< const QVariantMap(*)>(_a[1]))); break;
+        case 4: _t->userSubmittedLoaded((*reinterpret_cast< Reddit::RedditListing*(*)>(_a[1]))); break;
+        case 5: _t->postLoaded((*reinterpret_cast< Reddit::RedditPost*(*)>(_a[1]))); break;
+        case 6: _t->commentsLoaded((*reinterpret_cast< Reddit::RedditListing*(*)>(_a[1]))); break;
+        case 7: _t->searchLoaded((*reinterpret_cast< Reddit::RedditListing*(*)>(_a[1]))); break;
+        case 8: _t->errorOccurred((*reinterpret_cast< const QString(*)>(_a[1]))); break;
+        case 9: _t->authenticationRequired(); break;
         default: ;
         }
     }
@@ -105,9 +111,9 @@ int Reddit::IRedditApiAdapter::qt_metacall(QMetaObject::Call _c, int _id, void *
     if (_id < 0)
         return _id;
     if (_c == QMetaObject::InvokeMetaMethod) {
-        if (_id < 8)
+        if (_id < 10)
             qt_static_metacall(this, _c, _id, _a);
-        _id -= 8;
+        _id -= 10;
     }
     return _id;
 }
@@ -134,36 +140,50 @@ void Reddit::IRedditApiAdapter::subredditAboutLoaded(const QVariantMap & _t1)
 }
 
 // SIGNAL 3
-void Reddit::IRedditApiAdapter::postLoaded(Reddit::RedditPost * _t1)
+void Reddit::IRedditApiAdapter::userAboutLoaded(const QVariantMap & _t1)
 {
     void *_a[] = { 0, const_cast<void*>(reinterpret_cast<const void*>(&_t1)) };
     QMetaObject::activate(this, &staticMetaObject, 3, _a);
 }
 
 // SIGNAL 4
-void Reddit::IRedditApiAdapter::commentsLoaded(Reddit::RedditListing * _t1)
+void Reddit::IRedditApiAdapter::userSubmittedLoaded(Reddit::RedditListing * _t1)
 {
     void *_a[] = { 0, const_cast<void*>(reinterpret_cast<const void*>(&_t1)) };
     QMetaObject::activate(this, &staticMetaObject, 4, _a);
 }
 
 // SIGNAL 5
-void Reddit::IRedditApiAdapter::searchLoaded(Reddit::RedditListing * _t1)
+void Reddit::IRedditApiAdapter::postLoaded(Reddit::RedditPost * _t1)
 {
     void *_a[] = { 0, const_cast<void*>(reinterpret_cast<const void*>(&_t1)) };
     QMetaObject::activate(this, &staticMetaObject, 5, _a);
 }
 
 // SIGNAL 6
-void Reddit::IRedditApiAdapter::errorOccurred(const QString & _t1)
+void Reddit::IRedditApiAdapter::commentsLoaded(Reddit::RedditListing * _t1)
 {
     void *_a[] = { 0, const_cast<void*>(reinterpret_cast<const void*>(&_t1)) };
     QMetaObject::activate(this, &staticMetaObject, 6, _a);
 }
 
 // SIGNAL 7
+void Reddit::IRedditApiAdapter::searchLoaded(Reddit::RedditListing * _t1)
+{
+    void *_a[] = { 0, const_cast<void*>(reinterpret_cast<const void*>(&_t1)) };
+    QMetaObject::activate(this, &staticMetaObject, 7, _a);
+}
+
+// SIGNAL 8
+void Reddit::IRedditApiAdapter::errorOccurred(const QString & _t1)
+{
+    void *_a[] = { 0, const_cast<void*>(reinterpret_cast<const void*>(&_t1)) };
+    QMetaObject::activate(this, &staticMetaObject, 8, _a);
+}
+
+// SIGNAL 9
 void Reddit::IRedditApiAdapter::authenticationRequired()
 {
-    QMetaObject::activate(this, &staticMetaObject, 7, 0);
+    QMetaObject::activate(this, &staticMetaObject, 9, 0);
 }
 QT_END_MOC_NAMESPACE

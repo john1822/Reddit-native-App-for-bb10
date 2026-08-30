@@ -1,5 +1,5 @@
 1
-21
+22
 CommunityInfoPage.qml
 icon.png
 icons/icon.png
@@ -20,4 +20,5 @@ icons/ic_subreddits.png
 ImageViewerPage.qml
 main.qml
 PostDetailPage.qml
+UserProfilePage.qml
 VideoPlayerPage.qml

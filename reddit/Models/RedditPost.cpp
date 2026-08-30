@@ -168,6 +168,61 @@ RedditPost::RedditPost(const QMap<QString, QVariant> &data, QObject *parent)
     if (data.contains("stickied")) m_isStickied = data["stickied"].toBool();
     if (data.contains("archived")) m_isArchived = data["archived"].toBool();
 
+    // Reddit Gallery Parsing
+    if (data.contains("is_gallery")) {
+        m_isGallery = data["is_gallery"].toBool();
+    }
+    if (data.contains("media_metadata") && data["media_metadata"].canConvert<QVariantMap>()) {
+        QVariantMap mediaMeta = data["media_metadata"].toMap();
+        if (data.contains("gallery_data") && data["gallery_data"].canConvert<QVariantMap>()) {
+            QVariantMap gData = data["gallery_data"].toMap();
+            if (gData.contains("items") && gData["items"].canConvert<QVariantList>()) {
+                QVariantList items = gData["items"].toList();
+                for (int i = 0; i < items.size(); ++i) {
+                    QVariantMap itemMap = items.at(i).toMap();
+                    QString mediaId = itemMap.value("media_id").toString();
+                    if (!mediaId.isEmpty() && mediaMeta.contains(mediaId)) {
+                        QVariantMap itemMeta = mediaMeta[mediaId].toMap();
+                        if (itemMeta.contains("s") && itemMeta["s"].canConvert<QVariantMap>()) {
+                            QVariantMap sMap = itemMeta["s"].toMap();
+                            QString imgUrl = sMap.value("u").toString();
+                            if (imgUrl.isEmpty()) imgUrl = sMap.value("gif").toString();
+                            if (imgUrl.isEmpty()) imgUrl = sMap.value("mp4").toString();
+                            imgUrl.replace("&amp;", "&");
+                            if (!imgUrl.isEmpty()) {
+                                m_galleryImages.append(imgUrl);
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            for (QVariantMap::const_iterator it = mediaMeta.begin(); it != mediaMeta.end(); ++it) {
+                QVariantMap itemMeta = it.value().toMap();
+                if (itemMeta.contains("s") && itemMeta["s"].canConvert<QVariantMap>()) {
+                    QVariantMap sMap = itemMeta["s"].toMap();
+                    QString imgUrl = sMap.value("u").toString();
+                    if (imgUrl.isEmpty()) imgUrl = sMap.value("gif").toString();
+                    if (imgUrl.isEmpty()) imgUrl = sMap.value("mp4").toString();
+                    imgUrl.replace("&amp;", "&");
+                    if (!imgUrl.isEmpty()) {
+                        m_galleryImages.append(imgUrl);
+                    }
+                }
+            }
+        }
+
+        if (m_galleryImages.size() > 0) {
+            m_isGallery = true;
+            if (m_previewImage.isEmpty()) {
+                m_previewImage = m_galleryImages.first();
+            }
+            if (m_thumbnail.isEmpty()) {
+                m_thumbnail = m_galleryImages.first();
+            }
+        }
+    }
+
     emit loaded();
 }
 
@@ -203,6 +258,9 @@ bool RedditPost::isLocked() const { return m_isLocked; }
 bool RedditPost::isStickied() const { return m_isStickied; }
 bool RedditPost::isArchived() const { return m_isArchived; }
 int RedditPost::userVote() const { return m_userVote; }
+bool RedditPost::isGallery() const { return m_isGallery; }
+QStringList RedditPost::galleryImages() const { return m_galleryImages; }
+int RedditPost::galleryCount() const { return m_galleryImages.size(); }
 
 RedditPost *RedditPost::fromJson(const QMap<QString, QVariant> &json, QObject *parent)
 {

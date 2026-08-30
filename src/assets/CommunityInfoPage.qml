@@ -36,7 +36,7 @@ Page {
         Container {
             horizontalAlignment: HorizontalAlignment.Fill
             verticalAlignment: VerticalAlignment.Fill
-            background: Color.create("#000000") // AMOLED Pure Black
+            background: Color.create(_reddit.backgroundColor)
             topPadding: 20.0
             bottomPadding: 24.0
             leftPadding: 16.0
@@ -45,7 +45,7 @@ Page {
             // Subreddit Title Header Card
             Container {
                 horizontalAlignment: HorizontalAlignment.Fill
-                background: Color.create("#121212")
+                background: Color.create(_reddit.surfaceColor)
                 topPadding: 16.0
                 bottomPadding: 16.0
                 leftPadding: 16.0
@@ -56,7 +56,7 @@ Page {
                     text: "r/" + (_reddit.currentSubreddit ? _reddit.currentSubreddit : "")
                     textStyle.fontSize: FontSize.Large
                     textStyle.fontWeight: FontWeight.Bold
-                    textStyle.color: Color.create("#FF4500")
+                    textStyle.color: Color.create(_reddit.accentColor)
                     bottomMargin: 4.0
                 }
 
@@ -77,7 +77,7 @@ Page {
                     horizontalAlignment: HorizontalAlignment.Fill
 
                     Container {
-                        background: Color.create("#222222")
+                        background: Color.create(_reddit.cardBackgroundColor)
                         leftPadding: 10.0
                         rightPadding: 10.0
                         topPadding: 4.0
@@ -88,12 +88,12 @@ Page {
                             text: "👥 " + (_reddit.currentSubredditAbout.subscribers ? _reddit.currentSubredditAbout.subscribers : "–") + " members"
                             textStyle.fontSize: FontSize.Small
                             textStyle.fontWeight: FontWeight.Bold
-                            textStyle.color: Color.create("#00CCFF")
+                            textStyle.color: Color.create(_reddit.accentColor)
                         }
                     }
 
                     Container {
-                        background: Color.create("#222222")
+                        background: Color.create(_reddit.cardBackgroundColor)
                         leftPadding: 10.0
                         rightPadding: 10.0
                         topPadding: 4.0
@@ -120,7 +120,7 @@ Page {
             // Description Body
             Container {
                 horizontalAlignment: HorizontalAlignment.Fill
-                background: Color.create("#0E0E0E")
+                background: Color.create(_reddit.surfaceColor)
                 topPadding: 14.0
                 bottomPadding: 14.0
                 leftPadding: 14.0

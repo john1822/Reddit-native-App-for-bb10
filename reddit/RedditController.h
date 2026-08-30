@@ -22,6 +22,13 @@ class RedditController : public QObject
     Q_PROPERTY(bb::cascades::ArrayDataModel* searchModel READ searchModel CONSTANT)
     Q_PROPERTY(bb::cascades::ArrayDataModel* commentsModel READ commentsModel CONSTANT)
     Q_PROPERTY(bb::cascades::ArrayDataModel* savedPostsModel READ savedPostsModel CONSTANT)
+    Q_PROPERTY(bb::cascades::ArrayDataModel* userPostsModel READ userPostsModel CONSTANT)
+    Q_PROPERTY(bb::cascades::ArrayDataModel* recentPostsModel READ recentPostsModel CONSTANT)
+    Q_PROPERTY(QStringList recentSubreddits READ recentSubreddits NOTIFY recentSubredditsChanged)
+    Q_PROPERTY(bool filterNSFW READ filterNSFW WRITE setFilterNSFW NOTIFY filterSettingsChanged)
+    Q_PROPERTY(bool filterSpoilers READ filterSpoilers WRITE setFilterSpoilers NOTIFY filterSettingsChanged)
+    Q_PROPERTY(QStringList blacklistedKeywords READ blacklistedKeywords NOTIFY filterSettingsChanged)
+    Q_PROPERTY(QStringList blacklistedSubreddits READ blacklistedSubreddits NOTIFY filterSettingsChanged)
     Q_PROPERTY(bool isLoading READ isLoading NOTIFY loadingChanged)
     Q_PROPERTY(bool isLoadingMore READ isLoadingMore NOTIFY loadingMoreChanged)
     Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusChanged)
@@ -35,13 +42,33 @@ class RedditController : public QObject
     Q_PROPERTY(bool hasMoreSearch READ hasMoreSearch NOTIFY paginationChanged)
     Q_PROPERTY(QVariantMap activePost READ activePost NOTIFY activePostChanged)
     Q_PROPERTY(bool isActivePostSaved READ isActivePostSaved NOTIFY activePostChanged)
+    Q_PROPERTY(QString commentSort READ commentSort NOTIFY commentSortChanged)
     Q_PROPERTY(QVariantMap currentSubredditAbout READ currentSubredditAbout NOTIFY subredditAboutChanged)
+    Q_PROPERTY(QVariantMap currentUserProfile READ currentUserProfile NOTIFY userProfileChanged)
+    Q_PROPERTY(QString currentUser READ currentUser NOTIFY userProfileChanged)
+    Q_PROPERTY(QString searchQuery READ searchQuery NOTIFY searchParamsChanged)
+    Q_PROPERTY(QString searchSubreddit READ searchSubreddit WRITE setSearchSubreddit NOTIFY searchParamsChanged)
+    Q_PROPERTY(QString searchSort READ searchSort WRITE setSearchSort NOTIFY searchParamsChanged)
+    Q_PROPERTY(QString searchTimeFilter READ searchTimeFilter WRITE setSearchTimeFilter NOTIFY searchParamsChanged)
 
     // Phase 6: Active Frame Cover Properties
     Q_PROPERTY(QString coverTitle READ coverTitle NOTIFY coverDataChanged)
     Q_PROPERTY(QString coverSubreddit READ coverSubreddit NOTIFY coverDataChanged)
     Q_PROPERTY(QString coverScore READ coverScore NOTIFY coverDataChanged)
     Q_PROPERTY(QString coverComments READ coverComments NOTIFY coverDataChanged)
+
+    // Feature 9: In-App Cache Manager & Storage Cleaner
+    Q_PROPERTY(QString imageCacheSize READ imageCacheSize NOTIFY storageInfoChanged)
+    Q_PROPERTY(QString savedDataSize READ savedDataSize NOTIFY storageInfoChanged)
+    Q_PROPERTY(QString historyDataSize READ historyDataSize NOTIFY storageInfoChanged)
+    Q_PROPERTY(QString totalStorageSize READ totalStorageSize NOTIFY storageInfoChanged)
+
+    // Feature 10: Dynamic Theme & Accent Customization System
+    Q_PROPERTY(QString accentColor READ accentColor WRITE setAccentColor NOTIFY themeChanged)
+    Q_PROPERTY(QString themeMode READ themeMode WRITE setThemeMode NOTIFY themeChanged)
+    Q_PROPERTY(QString backgroundColor READ backgroundColor NOTIFY themeChanged)
+    Q_PROPERTY(QString surfaceColor READ surfaceColor NOTIFY themeChanged)
+    Q_PROPERTY(QString cardBackgroundColor READ cardBackgroundColor NOTIFY themeChanged)
 
 public:
     explicit RedditController(RedditService *service, PlatformIntegration *platform, QObject *parent = 0);
@@ -52,6 +79,22 @@ public:
     bb::cascades::ArrayDataModel *searchModel() const { return m_searchModel; }
     bb::cascades::ArrayDataModel *commentsModel() const { return m_commentsModel; }
     bb::cascades::ArrayDataModel *savedPostsModel() const { return m_savedPostsModel; }
+    bb::cascades::ArrayDataModel *userPostsModel() const { return m_userPostsModel; }
+    bb::cascades::ArrayDataModel *recentPostsModel() const { return m_recentPostsModel; }
+    QStringList recentSubreddits() const { return m_recentSubreddits; }
+    bool filterNSFW() const { return m_filterNSFW; }
+    bool filterSpoilers() const { return m_filterSpoilers; }
+    QStringList blacklistedKeywords() const { return m_blacklistedKeywords; }
+    QStringList blacklistedSubreddits() const { return m_blacklistedSubreddits; }
+    QString imageCacheSize() const { return m_imageCacheSize; }
+    QString savedDataSize() const { return m_savedDataSize; }
+    QString historyDataSize() const { return m_historyDataSize; }
+    QString totalStorageSize() const { return m_totalStorageSize; }
+    QString accentColor() const { return m_accentColor; }
+    QString themeMode() const { return m_themeMode; }
+    QString backgroundColor() const { return (m_themeMode == "slate") ? "#121214" : "#000000"; }
+    QString surfaceColor() const { return (m_themeMode == "slate") ? "#1E1E22" : "#111111"; }
+    QString cardBackgroundColor() const { return (m_themeMode == "slate") ? "#25252A" : "#18181A"; }
 
     bool isLoading() const { return m_isLoading; }
     bool isLoadingMore() const { return m_isLoadingMore; }
@@ -66,7 +109,14 @@ public:
     bool hasMoreSearch() const { return !m_searchAfterToken.isEmpty(); }
     QVariantMap activePost() const { return m_activePost; }
     bool isActivePostSaved() const;
+    QString commentSort() const { return m_commentSort; }
     QVariantMap currentSubredditAbout() const { return m_currentSubredditAbout; }
+    QVariantMap currentUserProfile() const { return m_currentUserProfile; }
+    QString currentUser() const { return m_currentUser; }
+    QString searchQuery() const { return m_searchQuery; }
+    QString searchSubreddit() const { return m_searchSubreddit; }
+    QString searchSort() const { return m_searchSort; }
+    QString searchTimeFilter() const { return m_searchTimeFilter; }
 
     QString coverTitle() const { return m_coverTitle; }
     QString coverSubreddit() const { return m_coverSubreddit; }
@@ -83,7 +133,14 @@ public:
     Q_INVOKABLE void loadMoreSubreddit();
     Q_INVOKABLE void loadMoreSearch();
     Q_INVOKABLE void loadPost(const QString &postId);
+    Q_INVOKABLE void loadCommentsWithSort(const QString &sort);
+    Q_INVOKABLE void loadUserProfile(const QString &username);
     Q_INVOKABLE void search(const QString &query);
+    Q_INVOKABLE void searchWithFilters(const QString &query, const QString &subreddit, const QString &sort, const QString &timeFilter);
+    Q_INVOKABLE void searchInCurrentSubreddit(const QString &query);
+    Q_INVOKABLE void setSearchSubreddit(const QString &sub);
+    Q_INVOKABLE void setSearchSort(const QString &sort);
+    Q_INVOKABLE void setSearchTimeFilter(const QString &time);
     Q_INVOKABLE void setActivePostFromMap(const QVariantMap &postMap);
     Q_INVOKABLE void openBrowser(const QString &url);
     Q_INVOKABLE void shareUrl(const QString &url, const QString &title);
@@ -109,6 +166,31 @@ public:
     Q_INVOKABLE void loadSavedPosts();
     Q_INVOKABLE void removeSavedPost(const QString &postId);
 
+    // Browsing History & Recently Visited Subreddits
+    Q_INVOKABLE void clearRecentSubreddits();
+    Q_INVOKABLE void clearRecentPosts();
+    Q_INVOKABLE void removeRecentSubreddit(const QString &sub);
+    Q_INVOKABLE void removeRecentPost(const QString &postId);
+
+    // Feature 8: Content Filter & Subreddit/Keyword Blacklist
+    Q_INVOKABLE void setFilterNSFW(bool enabled);
+    Q_INVOKABLE void setFilterSpoilers(bool enabled);
+    Q_INVOKABLE void addBlacklistedKeyword(const QString &keyword);
+    Q_INVOKABLE void removeBlacklistedKeyword(const QString &keyword);
+    Q_INVOKABLE void addBlacklistedSubreddit(const QString &subreddit);
+    Q_INVOKABLE void removeBlacklistedSubreddit(const QString &subreddit);
+    Q_INVOKABLE void clearBlacklist();
+
+    // Feature 9: In-App Cache Manager & Storage Cleaner
+    Q_INVOKABLE void clearImageCache();
+    Q_INVOKABLE void clearAllCache();
+    Q_INVOKABLE void refreshStorageInfo();
+
+    // Feature 10: Dynamic Theme & Accent Customization System
+    Q_INVOKABLE void setAccentColor(const QString &color);
+    Q_INVOKABLE void setThemeMode(const QString &mode);
+    Q_INVOKABLE void resetTheme();
+
 signals:
     void loadingChanged(bool loading);
     void loadingMoreChanged(bool loadingMore);
@@ -116,6 +198,14 @@ signals:
     void currentSubredditChanged(const QString &subreddit);
     void feedSortChanged(const QString &sort);
     void subSortChanged(const QString &sort);
+    void commentSortChanged(const QString &sort);
+    void searchParamsChanged();
+    void userProfileChanged();
+    void recentSubredditsChanged();
+    void recentPostsChanged();
+    void filterSettingsChanged();
+    void storageInfoChanged();
+    void themeChanged();
     void viewModeChanged(const QString &mode);
     void dataSaverChanged(bool enabled);
     void paginationChanged();
@@ -129,6 +219,8 @@ public slots:
     void onHomeLoaded(Reddit::RedditListing *listing);
     void onSubredditLoaded(Reddit::RedditListing *listing);
     void onSubredditAboutLoaded(const QVariantMap &aboutData);
+    void onUserAboutLoaded(const QVariantMap &userData);
+    void onUserSubmittedLoaded(Reddit::RedditListing *listing);
     void onPostLoaded(Reddit::RedditPost *post);
     void onCommentsLoaded(Reddit::RedditListing *listing);
     void onSearchResults(Reddit::RedditListing *listing);
@@ -141,6 +233,18 @@ private:
     QString formatTimeAgo(const QDateTime &dt);
     QString getDepthColor(int depth);
     void savePostsToDisk();
+    void addPostToHistory(const QVariantMap &postMap);
+    void addSubredditToHistory(const QString &subreddit);
+    void saveHistoryToDisk();
+    void loadHistory();
+    bool isPostBlocked(Reddit::RedditPost *post) const;
+    bool isPostMapBlocked(const QVariantMap &post) const;
+    void reapplyContentFilters();
+    void saveFilterSettingsToDisk();
+    void loadFilterSettings();
+    QString formatBytes(qint64 bytes) const;
+    void loadThemeSettings();
+    void saveThemeSettingsToDisk();
 
     RedditService *m_service;
     PlatformIntegration *m_platform;
@@ -149,6 +253,8 @@ private:
     bb::cascades::ArrayDataModel *m_searchModel;
     bb::cascades::ArrayDataModel *m_commentsModel;
     bb::cascades::ArrayDataModel *m_savedPostsModel;
+    bb::cascades::ArrayDataModel *m_userPostsModel;
+    bb::cascades::ArrayDataModel *m_recentPostsModel;
 
     bool m_isLoading;
     bool m_isLoadingMore;
@@ -158,15 +264,32 @@ private:
     QString m_feedTimeFilter;
     QString m_subSort;
     QString m_subTimeFilter;
+    QString m_commentSort;
     QString m_viewMode; // "compact" or "card"
     bool m_dataSaver;
+    bool m_filterNSFW;
+    bool m_filterSpoilers;
+    QStringList m_blacklistedKeywords;
+    QStringList m_blacklistedSubreddits;
+    QString m_imageCacheSize;
+    QString m_savedDataSize;
+    QString m_historyDataSize;
+    QString m_totalStorageSize;
+    QString m_accentColor;
+    QString m_themeMode;
     QString m_searchQuery;
+    QString m_searchSubreddit;
+    QString m_searchSort;
+    QString m_searchTimeFilter;
     QString m_feedAfterToken;
     QString m_subAfterToken;
     QString m_searchAfterToken;
     QVariantMap m_activePost;
     QStringList m_savedPostIds;
+    QStringList m_recentSubreddits;
     QVariantMap m_currentSubredditAbout;
+    QVariantMap m_currentUserProfile;
+    QString m_currentUser;
 
     QString m_coverTitle;
     QString m_coverSubreddit;

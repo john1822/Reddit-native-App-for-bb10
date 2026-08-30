@@ -33,11 +33,15 @@ public:
     void loadSubreddit(const QString &name, int limit);
     void loadSortedSubreddit(const QString &name, const QString &sort, const QString &timeFilter = QString(), const QString &after = QString(), int limit = 25);
     void loadSubredditAbout(const QString &name);
+    void loadUserAbout(const QString &username);
+    void loadUserSubmitted(const QString &username, int limit = 25);
     void loadPost(const QString &id);
     void loadComments(const QString &id);
     void loadComments(const QString &id, int limit);
+    void loadComments(const QString &id, const QString &sort, int limit = 50);
     void search(const QString &query);
     void search(const QString &query, const QString &after, int limit = 25);
+    void search(const QString &query, const QString &subreddit, const QString &sort, const QString &timeFilter, const QString &after = QString(), int limit = 25);
     void vote(const QString &id, int direction);
     void savePost(const QString &id);
     void unsavePost(const QString &id);
@@ -54,6 +58,8 @@ signals:
     void homeLoaded(Reddit::RedditListing *listing);
     void subredditLoaded(Reddit::RedditListing *listing);
     void subredditAboutLoaded(const QVariantMap &aboutData);
+    void userAboutLoaded(const QVariantMap &userData);
+    void userSubmittedLoaded(Reddit::RedditListing *listing);
     void postLoaded(Reddit::RedditPost *post);
     void commentsLoaded(Reddit::RedditListing *listing);
     void searchResults(Reddit::RedditListing *listing);
@@ -68,6 +74,8 @@ private slots:
     void onHomeLoaded(Reddit::RedditListing *listing);
     void onSubredditLoaded(Reddit::RedditListing *listing);
     void onSubredditAboutLoaded(const QVariantMap &aboutData);
+    void onUserAboutLoaded(const QVariantMap &userData);
+    void onUserSubmittedLoaded(Reddit::RedditListing *listing);
     void onPostLoaded(Reddit::RedditPost *post);
     void onCommentsLoaded(Reddit::RedditListing *listing);
     void onSearchLoaded(Reddit::RedditListing *listing);

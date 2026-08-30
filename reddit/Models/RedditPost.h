@@ -3,6 +3,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QMap>
 #include <QVariant>
 #include <QDateTime>
@@ -41,6 +42,10 @@ class RedditPost : public QObject
     Q_PROPERTY(bool isArchived READ isArchived CONSTANT)
     Q_PROPERTY(int userVote READ userVote CONSTANT)
 
+    Q_PROPERTY(bool isGallery READ isGallery CONSTANT)
+    Q_PROPERTY(QStringList galleryImages READ galleryImages CONSTANT)
+    Q_PROPERTY(int galleryCount READ galleryCount CONSTANT)
+
 public:
     explicit RedditPost(const QMap<QString, QVariant> &data, QObject *parent = 0);
     virtual ~RedditPost();
@@ -73,6 +78,9 @@ public:
     bool isStickied() const;
     bool isArchived() const;
     int userVote() const;
+    bool isGallery() const;
+    QStringList galleryImages() const;
+    int galleryCount() const;
 
     static RedditPost *fromJson(const QMap<QString, QVariant> &json, QObject *parent = 0);
 
@@ -108,6 +116,8 @@ private:
     bool m_isStickied;
     bool m_isArchived;
     int m_userVote;
+    bool m_isGallery;
+    QStringList m_galleryImages;
 };
 
 } // namespace Reddit

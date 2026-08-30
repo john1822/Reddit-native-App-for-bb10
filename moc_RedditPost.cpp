@@ -23,7 +23,7 @@ static const uint qt_meta_data_Reddit__RedditPost[] = {
        0,       // classname
        0,    0, // classinfo
        1,   14, // methods
-      28,   19, // properties
+      31,   19, // properties
        0,    0, // enums/sets
        0,    0, // constructors
        0,       // flags
@@ -61,6 +61,9 @@ static const uint qt_meta_data_Reddit__RedditPost[] = {
      276,  230, 0x01095401,
      287,  230, 0x01095401,
      298,   89, 0x02095401,
+     307,  230, 0x01095401,
+     329,  317, 0x0b095401,
+     343,   89, 0x02095401,
 
        0        // eod
 };
@@ -74,7 +77,8 @@ static const char qt_meta_stringdata_Reddit__RedditPost[] = {
     "thumbnail\0previewImage\0mediaType\0flair\0"
     "flairColor\0domain\0bool\0isVideo\0videoUrl\0"
     "isNSFW\0isSaved\0isLocked\0isStickied\0"
-    "isArchived\0userVote\0"
+    "isArchived\0userVote\0isGallery\0QStringList\0"
+    "galleryImages\0galleryCount\0"
 };
 
 void Reddit::RedditPost::qt_static_metacall(QObject *_o, QMetaObject::Call _c, int _id, void **_a)
@@ -158,22 +162,25 @@ int Reddit::RedditPost::qt_metacall(QMetaObject::Call _c, int _id, void **_a)
         case 25: *reinterpret_cast< bool*>(_v) = isStickied(); break;
         case 26: *reinterpret_cast< bool*>(_v) = isArchived(); break;
         case 27: *reinterpret_cast< int*>(_v) = userVote(); break;
+        case 28: *reinterpret_cast< bool*>(_v) = isGallery(); break;
+        case 29: *reinterpret_cast< QStringList*>(_v) = galleryImages(); break;
+        case 30: *reinterpret_cast< int*>(_v) = galleryCount(); break;
         }
-        _id -= 28;
+        _id -= 31;
     } else if (_c == QMetaObject::WriteProperty) {
-        _id -= 28;
+        _id -= 31;
     } else if (_c == QMetaObject::ResetProperty) {
-        _id -= 28;
+        _id -= 31;
     } else if (_c == QMetaObject::QueryPropertyDesignable) {
-        _id -= 28;
+        _id -= 31;
     } else if (_c == QMetaObject::QueryPropertyScriptable) {
-        _id -= 28;
+        _id -= 31;
     } else if (_c == QMetaObject::QueryPropertyStored) {
-        _id -= 28;
+        _id -= 31;
     } else if (_c == QMetaObject::QueryPropertyEditable) {
-        _id -= 28;
+        _id -= 31;
     } else if (_c == QMetaObject::QueryPropertyUser) {
-        _id -= 28;
+        _id -= 31;
     }
 #endif // QT_NO_PROPERTIES
     return _id;

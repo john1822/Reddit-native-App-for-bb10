@@ -2,6 +2,8 @@
 #include "RedditPost.h"
 #include "RedditComment.h"
 #include "RedditListing.h"
+#include "RedditUser.h"
+#include "Encoding.h"
 #include <QDateTime>
 #include <QSettings>
 #include <QDebug>
@@ -17,6 +19,8 @@ RedditController::RedditController(RedditService *service, PlatformIntegration *
     , m_searchModel(new bb::cascades::ArrayDataModel(this))
     , m_commentsModel(new bb::cascades::ArrayDataModel(this))
     , m_savedPostsModel(new bb::cascades::ArrayDataModel(this))
+    , m_userPostsModel(new bb::cascades::ArrayDataModel(this))
+    , m_recentPostsModel(new bb::cascades::ArrayDataModel(this))
     , m_isLoading(false)
     , m_isLoadingMore(false)
     , m_statusMessage("")
@@ -25,9 +29,17 @@ RedditController::RedditController(RedditService *service, PlatformIntegration *
     , m_feedTimeFilter("")
     , m_subSort("hot")
     , m_subTimeFilter("")
+    , m_commentSort("confidence")
     , m_viewMode("card")
     , m_dataSaver(false)
+    , m_filterNSFW(false)
+    , m_filterSpoilers(true)
+    , m_accentColor("#FF4500")
+    , m_themeMode("amoled")
     , m_searchQuery("")
+    , m_searchSubreddit("")
+    , m_searchSort("relevance")
+    , m_searchTimeFilter("all")
     , m_feedAfterToken("")
     , m_subAfterToken("")
     , m_searchAfterToken("")
@@ -40,6 +52,8 @@ RedditController::RedditController(RedditService *service, PlatformIntegration *
         connect(m_service, SIGNAL(homeLoaded(Reddit::RedditListing*)), this, SLOT(onHomeLoaded(Reddit::RedditListing*)));
         connect(m_service, SIGNAL(subredditLoaded(Reddit::RedditListing*)), this, SLOT(onSubredditLoaded(Reddit::RedditListing*)));
         connect(m_service, SIGNAL(subredditAboutLoaded(QVariantMap)), this, SLOT(onSubredditAboutLoaded(QVariantMap)));
+        connect(m_service, SIGNAL(userAboutLoaded(QVariantMap)), this, SLOT(onUserAboutLoaded(QVariantMap)));
+        connect(m_service, SIGNAL(userSubmittedLoaded(Reddit::RedditListing*)), this, SLOT(onUserSubmittedLoaded(Reddit::RedditListing*)));
         connect(m_service, SIGNAL(postLoaded(Reddit::RedditPost*)), this, SLOT(onPostLoaded(Reddit::RedditPost*)));
         connect(m_service, SIGNAL(commentsLoaded(Reddit::RedditListing*)), this, SLOT(onCommentsLoaded(Reddit::RedditListing*)));
         connect(m_service, SIGNAL(searchLoaded(Reddit::RedditListing*)), this, SLOT(onSearchResults(Reddit::RedditListing*)));
@@ -50,7 +64,11 @@ RedditController::RedditController(RedditService *service, PlatformIntegration *
     m_viewMode = settings.value("view_mode", "card").toString();
     m_dataSaver = settings.value("data_saver", false).toBool();
 
+    loadThemeSettings();
     loadSavedPosts();
+    loadHistory();
+    loadFilterSettings();
+    refreshStorageInfo();
 }
 
 RedditController::~RedditController()
@@ -115,15 +133,14 @@ void RedditController::loadMoreFeed()
 
 void RedditController::loadSubreddit(const QString &subreddit)
 {
-    QString clean = subreddit.trimmed();
+    QString clean = subreddit;
     if (clean.startsWith("r/")) {
         clean = clean.mid(2);
     }
-    if (clean.isEmpty()) {
-        clean = "gadgets";
-    }
     m_currentSubreddit = clean;
     emit currentSubredditChanged(m_currentSubreddit);
+
+    addSubredditToHistory(clean);
 
     loadCurrentSubredditAbout();
     setSubredditSort("hot", QString());
@@ -178,21 +195,99 @@ void RedditController::loadPost(const QString &postId)
     m_commentsModel->append(headerPost);
 
     if (m_service) {
-        m_service->loadComments(postId, 50);
+        m_service->loadComments(postId, m_commentSort, 50);
+    }
+}
+
+void RedditController::loadCommentsWithSort(const QString &sort)
+{
+    m_commentSort = sort;
+    emit commentSortChanged(m_commentSort);
+
+    QString postId = m_activePost.value("id").toString();
+    if (!postId.isEmpty()) {
+        loadPost(postId);
+    }
+}
+
+void RedditController::loadUserProfile(const QString &username)
+{
+    QString cleanUser = username.trimmed();
+    if (cleanUser.startsWith("u/")) cleanUser = cleanUser.mid(2);
+    if (cleanUser.isEmpty()) return;
+
+    m_currentUser = cleanUser;
+    m_currentUserProfile.clear();
+    m_currentUserProfile["username"] = cleanUser;
+    m_userPostsModel->clear();
+    emit userProfileChanged();
+
+    setLoading(true, QString("Loading u/%1...").arg(cleanUser));
+    if (m_service) {
+        m_service->loadUserAbout(cleanUser);
+        m_service->loadUserSubmitted(cleanUser, 25);
     }
 }
 
 void RedditController::search(const QString &query)
 {
+    searchWithFilters(query, m_searchSubreddit, m_searchSort, m_searchTimeFilter);
+}
+
+void RedditController::searchWithFilters(const QString &query, const QString &subreddit, const QString &sort, const QString &timeFilter)
+{
     if (query.trimmed().isEmpty()) return;
 
     m_searchQuery = query.trimmed();
+    m_searchSubreddit = subreddit.trimmed();
+    m_searchSort = sort.isEmpty() ? "relevance" : sort;
+    m_searchTimeFilter = timeFilter.isEmpty() ? "all" : timeFilter;
     m_searchAfterToken = "";
+    emit searchParamsChanged();
     emit paginationChanged();
 
-    setLoading(true, QString("Searching for \"%1\"...").arg(m_searchQuery));
+    QString scopeDesc = m_searchSubreddit.isEmpty() ? "Reddit" : ("r/" + m_searchSubreddit);
+    setLoading(true, QString("Searching %1 for \"%2\"...").arg(scopeDesc).arg(m_searchQuery));
     if (m_service) {
-        m_service->search(m_searchQuery, QString(), 25);
+        m_service->search(m_searchQuery, m_searchSubreddit, m_searchSort, m_searchTimeFilter, QString(), 25);
+    }
+}
+
+void RedditController::searchInCurrentSubreddit(const QString &query)
+{
+    searchWithFilters(query, m_currentSubreddit, "relevance", "all");
+}
+
+void RedditController::setSearchSubreddit(const QString &sub)
+{
+    if (m_searchSubreddit != sub) {
+        m_searchSubreddit = sub;
+        emit searchParamsChanged();
+        if (!m_searchQuery.isEmpty()) {
+            searchWithFilters(m_searchQuery, m_searchSubreddit, m_searchSort, m_searchTimeFilter);
+        }
+    }
+}
+
+void RedditController::setSearchSort(const QString &sort)
+{
+    if (m_searchSort != sort) {
+        m_searchSort = sort;
+        emit searchParamsChanged();
+        if (!m_searchQuery.isEmpty()) {
+            searchWithFilters(m_searchQuery, m_searchSubreddit, m_searchSort, m_searchTimeFilter);
+        }
+    }
+}
+
+void RedditController::setSearchTimeFilter(const QString &time)
+{
+    if (m_searchTimeFilter != time) {
+        m_searchTimeFilter = time;
+        emit searchParamsChanged();
+        if (!m_searchQuery.isEmpty()) {
+            searchWithFilters(m_searchQuery, m_searchSubreddit, m_searchSort, m_searchTimeFilter);
+        }
     }
 }
 
@@ -205,7 +300,7 @@ void RedditController::loadMoreSearch()
     setLoading(true, "Loading more results...");
 
     if (m_service) {
-        m_service->search(m_searchQuery, m_searchAfterToken, 25);
+        m_service->search(m_searchQuery, m_searchSubreddit, m_searchSort, m_searchTimeFilter, m_searchAfterToken, 25);
     }
 }
 
@@ -305,6 +400,8 @@ void RedditController::setActivePostFromMap(const QVariantMap &postMap)
 {
     m_activePost = postMap;
     emit activePostChanged();
+
+    addPostToHistory(postMap);
 
     m_commentsModel->clear();
     QVariantMap headerPost = m_activePost;
@@ -424,6 +521,410 @@ void RedditController::savePostsToDisk()
     settings.setValue("saved_posts", list);
 }
 
+void RedditController::loadHistory()
+{
+    QSettings settings("BB10Dev", "BB10RedditClient");
+    m_recentSubreddits = settings.value("recent_subreddits").toStringList();
+    emit recentSubredditsChanged();
+
+    QVariantList postsList = settings.value("recent_posts").toList();
+    m_recentPostsModel->clear();
+    for (int i = 0; i < postsList.size(); ++i) {
+        m_recentPostsModel->append(postsList.at(i).toMap());
+    }
+    emit recentPostsChanged();
+}
+
+void RedditController::saveHistoryToDisk()
+{
+    QSettings settings("BB10Dev", "BB10RedditClient");
+    settings.setValue("recent_subreddits", m_recentSubreddits);
+
+    QVariantList list;
+    for (int i = 0; i < m_recentPostsModel->size(); ++i) {
+        list.append(m_recentPostsModel->value(i));
+    }
+    settings.setValue("recent_posts", list);
+}
+
+void RedditController::addSubredditToHistory(const QString &subreddit)
+{
+    QString clean = subreddit.trimmed();
+    if (clean.startsWith("r/")) clean = clean.mid(2);
+    if (clean.isEmpty()) return;
+
+    m_recentSubreddits.removeAll(clean);
+    m_recentSubreddits.prepend(clean);
+    while (m_recentSubreddits.size() > 20) {
+        m_recentSubreddits.removeLast();
+    }
+    saveHistoryToDisk();
+    emit recentSubredditsChanged();
+}
+
+void RedditController::addPostToHistory(const QVariantMap &postMap)
+{
+    QString postId = postMap.value("id").toString();
+    if (postId.isEmpty()) return;
+
+    for (int i = 0; i < m_recentPostsModel->size(); ++i) {
+        QVariantMap item = m_recentPostsModel->value(i).toMap();
+        if (item.value("id").toString() == postId) {
+            m_recentPostsModel->removeAt(i);
+            break;
+        }
+    }
+
+    QVariantMap historyItem = postMap;
+    historyItem["viewedAgo"] = "just now";
+    m_recentPostsModel->insert(0, historyItem);
+
+    while (m_recentPostsModel->size() > 40) {
+        m_recentPostsModel->removeAt(m_recentPostsModel->size() - 1);
+    }
+
+    saveHistoryToDisk();
+    emit recentPostsChanged();
+}
+
+void RedditController::clearRecentSubreddits()
+{
+    m_recentSubreddits.clear();
+    saveHistoryToDisk();
+    emit recentSubredditsChanged();
+}
+
+void RedditController::clearRecentPosts()
+{
+    m_recentPostsModel->clear();
+    saveHistoryToDisk();
+    emit recentPostsChanged();
+}
+
+void RedditController::removeRecentSubreddit(const QString &sub)
+{
+    QString clean = sub;
+    if (clean.startsWith("r/")) clean = clean.mid(2);
+    m_recentSubreddits.removeAll(clean);
+    saveHistoryToDisk();
+    emit recentSubredditsChanged();
+}
+
+void RedditController::removeRecentPost(const QString &postId)
+{
+    for (int i = 0; i < m_recentPostsModel->size(); ++i) {
+        QVariantMap item = m_recentPostsModel->value(i).toMap();
+        if (item.value("id").toString() == postId) {
+            m_recentPostsModel->removeAt(i);
+            break;
+        }
+    }
+    saveHistoryToDisk();
+    emit recentPostsChanged();
+}
+
+void RedditController::loadFilterSettings()
+{
+    QSettings settings("BB10Dev", "BB10RedditClient");
+    m_filterNSFW = settings.value("filter_nsfw", false).toBool();
+    m_filterSpoilers = settings.value("filter_spoilers", true).toBool();
+    m_blacklistedKeywords = settings.value("blacklisted_keywords").toStringList();
+    m_blacklistedSubreddits = settings.value("blacklisted_subreddits").toStringList();
+    emit filterSettingsChanged();
+}
+
+void RedditController::saveFilterSettingsToDisk()
+{
+    QSettings settings("BB10Dev", "BB10RedditClient");
+    settings.setValue("filter_nsfw", m_filterNSFW);
+    settings.setValue("filter_spoilers", m_filterSpoilers);
+    settings.setValue("blacklisted_keywords", m_blacklistedKeywords);
+    settings.setValue("blacklisted_subreddits", m_blacklistedSubreddits);
+}
+
+void RedditController::reapplyContentFilters()
+{
+    // Real-time immediate removal of filtered posts from visible feeds
+    for (int i = m_feedModel->size() - 1; i >= 0; --i) {
+        QVariant itemVar = m_feedModel->value(i);
+        if (itemVar.canConvert<QVariantMap>() && isPostMapBlocked(itemVar.toMap())) {
+            m_feedModel->removeAt(i);
+        }
+    }
+    for (int i = m_subredditModel->size() - 1; i >= 0; --i) {
+        QVariant itemVar = m_subredditModel->value(i);
+        if (itemVar.canConvert<QVariantMap>() && isPostMapBlocked(itemVar.toMap())) {
+            m_subredditModel->removeAt(i);
+        }
+    }
+    for (int i = m_searchModel->size() - 1; i >= 0; --i) {
+        QVariant itemVar = m_searchModel->value(i);
+        if (itemVar.canConvert<QVariantMap>() && isPostMapBlocked(itemVar.toMap())) {
+            m_searchModel->removeAt(i);
+        }
+    }
+}
+
+void RedditController::setFilterNSFW(bool enabled)
+{
+    if (m_filterNSFW != enabled) {
+        m_filterNSFW = enabled;
+        saveFilterSettingsToDisk();
+        emit filterSettingsChanged();
+        if (enabled) {
+            reapplyContentFilters();
+        }
+    }
+}
+
+void RedditController::setFilterSpoilers(bool enabled)
+{
+    if (m_filterSpoilers != enabled) {
+        m_filterSpoilers = enabled;
+        saveFilterSettingsToDisk();
+        emit filterSettingsChanged();
+    }
+}
+
+void RedditController::addBlacklistedKeyword(const QString &keyword)
+{
+    QString clean = keyword.trimmed();
+    if (clean.isEmpty()) return;
+
+    for (int i = 0; i < m_blacklistedKeywords.size(); ++i) {
+        if (m_blacklistedKeywords.at(i).compare(clean, Qt::CaseInsensitive) == 0) {
+            return;
+        }
+    }
+    m_blacklistedKeywords.append(clean);
+    saveFilterSettingsToDisk();
+    emit filterSettingsChanged();
+    reapplyContentFilters();
+}
+
+void RedditController::removeBlacklistedKeyword(const QString &keyword)
+{
+    for (int i = 0; i < m_blacklistedKeywords.size(); ++i) {
+        if (m_blacklistedKeywords.at(i).compare(keyword, Qt::CaseInsensitive) == 0) {
+            m_blacklistedKeywords.removeAt(i);
+            break;
+        }
+    }
+    saveFilterSettingsToDisk();
+    emit filterSettingsChanged();
+}
+
+void RedditController::addBlacklistedSubreddit(const QString &subreddit)
+{
+    QString clean = subreddit.trimmed();
+    if (clean.startsWith("r/")) clean = clean.mid(2);
+    if (clean.isEmpty()) return;
+
+    for (int i = 0; i < m_blacklistedSubreddits.size(); ++i) {
+        if (m_blacklistedSubreddits.at(i).compare(clean, Qt::CaseInsensitive) == 0) {
+            return;
+        }
+    }
+    m_blacklistedSubreddits.append(clean);
+    saveFilterSettingsToDisk();
+    emit filterSettingsChanged();
+    reapplyContentFilters();
+}
+
+void RedditController::removeBlacklistedSubreddit(const QString &subreddit)
+{
+    QString clean = subreddit.trimmed();
+    if (clean.startsWith("r/")) clean = clean.mid(2);
+
+    for (int i = 0; i < m_blacklistedSubreddits.size(); ++i) {
+        if (m_blacklistedSubreddits.at(i).compare(clean, Qt::CaseInsensitive) == 0) {
+            m_blacklistedSubreddits.removeAt(i);
+            break;
+        }
+    }
+    saveFilterSettingsToDisk();
+    emit filterSettingsChanged();
+}
+
+void RedditController::clearBlacklist()
+{
+    m_blacklistedKeywords.clear();
+    m_blacklistedSubreddits.clear();
+    saveFilterSettingsToDisk();
+    emit filterSettingsChanged();
+}
+
+bool RedditController::isPostBlocked(RedditPost *post) const
+{
+    if (!post) return true;
+
+    // 1. NSFW Filter
+    if (m_filterNSFW && post->isNSFW()) {
+        return true;
+    }
+
+    // 2. Subreddit Blacklist
+    QString sub = post->subreddit().toLower();
+    QString subDisplay = post->subredditDisplayName().toLower();
+    if (subDisplay.startsWith("r/")) subDisplay = subDisplay.mid(2);
+
+    for (int i = 0; i < m_blacklistedSubreddits.size(); ++i) {
+        QString bSub = m_blacklistedSubreddits.at(i).toLower();
+        if (bSub == sub || bSub == subDisplay) {
+            return true;
+        }
+    }
+
+    // 3. Keyword Blacklist
+    QString title = post->title();
+    for (int i = 0; i < m_blacklistedKeywords.size(); ++i) {
+        QString kw = m_blacklistedKeywords.at(i);
+        if (!kw.isEmpty() && title.contains(kw, Qt::CaseInsensitive)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+bool RedditController::isPostMapBlocked(const QVariantMap &post) const
+{
+    // 1. NSFW Filter
+    if (m_filterNSFW && post.value("isNSFW", false).toBool()) {
+        return true;
+    }
+
+    // 2. Subreddit Blacklist
+    QString sub = post.value("subreddit", "").toString().toLower();
+    if (sub.startsWith("r/")) sub = sub.mid(2);
+
+    for (int i = 0; i < m_blacklistedSubreddits.size(); ++i) {
+        QString bSub = m_blacklistedSubreddits.at(i).toLower();
+        if (bSub == sub) {
+            return true;
+        }
+    }
+
+    // 3. Keyword Blacklist
+    QString title = post.value("title", "").toString();
+    for (int i = 0; i < m_blacklistedKeywords.size(); ++i) {
+        QString kw = m_blacklistedKeywords.at(i);
+        if (!kw.isEmpty() && title.contains(kw, Qt::CaseInsensitive)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+QString RedditController::formatBytes(qint64 bytes) const
+{
+    if (bytes < 1024) {
+        return QString("%1 B").arg(bytes);
+    } else if (bytes < 1024 * 1024) {
+        return QString("%1 KB").arg(QString::number(bytes / 1024.0, 'f', 1));
+    } else if (bytes < 1024 * 1024 * 1024) {
+        return QString("%1 MB").arg(QString::number(bytes / (1024.0 * 1024.0), 'f', 1));
+    } else {
+        return QString("%1 GB").arg(QString::number(bytes / (1024.0 * 1024.0 * 1024.0), 'f', 2));
+    }
+}
+
+void RedditController::refreshStorageInfo()
+{
+    // 1. Calculate Image Cache Size
+    qint64 imgCacheBytes = 0;
+    int imgCount = 0;
+    QDir cacheDir("data/imgcache");
+    if (cacheDir.exists()) {
+        QFileInfoList files = cacheDir.entryInfoList(QDir::Files | QDir::NoDotAndDotDot);
+        imgCount = files.size();
+        for (int i = 0; i < files.size(); ++i) {
+            imgCacheBytes += files.at(i).size();
+        }
+    }
+    m_imageCacheSize = QString("%1 (%2 files)").arg(formatBytes(imgCacheBytes)).arg(imgCount);
+
+    // 2. Saved Posts Data Size
+    qint64 savedBytes = 0;
+    int savedCount = m_savedPostsModel ? m_savedPostsModel->size() : 0;
+    savedBytes = savedCount * 1024;
+    m_savedDataSize = QString("%1 (%2 saved)").arg(formatBytes(savedBytes)).arg(savedCount);
+
+    // 3. Browsing History Data Size
+    qint64 historyBytes = 0;
+    int historyCount = m_recentPostsModel ? m_recentPostsModel->size() : 0;
+    historyBytes = historyCount * 1024;
+    m_historyDataSize = QString("%1 (%2 visited)").arg(formatBytes(historyBytes)).arg(historyCount);
+
+    // 4. Total Storage Footprint
+    qint64 totalBytes = imgCacheBytes + savedBytes + historyBytes;
+    m_totalStorageSize = formatBytes(totalBytes);
+
+    emit storageInfoChanged();
+}
+
+void RedditController::clearImageCache()
+{
+    QDir cacheDir("data/imgcache");
+    if (cacheDir.exists()) {
+        QFileInfoList files = cacheDir.entryInfoList(QDir::Files | QDir::NoDotAndDotDot);
+        for (int i = 0; i < files.size(); ++i) {
+            QFile::remove(files.at(i).absoluteFilePath());
+        }
+    }
+    refreshStorageInfo();
+}
+
+void RedditController::clearAllCache()
+{
+    clearImageCache();
+    clearRecentPosts();
+    clearRecentSubreddits();
+    refreshStorageInfo();
+}
+
+void RedditController::loadThemeSettings()
+{
+    QSettings settings("BB10Dev", "BB10RedditClient");
+    m_accentColor = settings.value("accent_color", "#FF4500").toString();
+    m_themeMode = settings.value("theme_mode", "amoled").toString();
+    emit themeChanged();
+}
+
+void RedditController::saveThemeSettingsToDisk()
+{
+    QSettings settings("BB10Dev", "BB10RedditClient");
+    settings.setValue("accent_color", m_accentColor);
+    settings.setValue("theme_mode", m_themeMode);
+}
+
+void RedditController::setAccentColor(const QString &color)
+{
+    if (m_accentColor != color && !color.isEmpty()) {
+        m_accentColor = color;
+        saveThemeSettingsToDisk();
+        emit themeChanged();
+    }
+}
+
+void RedditController::setThemeMode(const QString &mode)
+{
+    if (m_themeMode != mode && !mode.isEmpty()) {
+        m_themeMode = mode;
+        saveThemeSettingsToDisk();
+        emit themeChanged();
+    }
+}
+
+void RedditController::resetTheme()
+{
+    m_accentColor = "#FF4500";
+    m_themeMode = "amoled";
+    saveThemeSettingsToDisk();
+    emit themeChanged();
+}
+
 QString RedditController::getDepthColor(int depth)
 {
     switch (depth % 6) {
@@ -472,6 +973,7 @@ QVariantMap RedditController::postToMap(RedditPost *post)
     map["commentCountString"] = QString::number(post->commentCount());
     map["createdAgo"] = formatTimeAgo(post->createdAt());
     map["selftext"] = post->selfText();
+    map["selftextHtml"] = Encoding::markdownToHtml(post->selfText());
     map["url"] = post->url();
     map["permalink"] = "https://www.reddit.com" + post->permalink();
     map["thumbnail"] = post->thumbnail();
@@ -489,10 +991,13 @@ QVariantMap RedditController::postToMap(RedditPost *post)
     map["isVideoPost"] = post->isVideo() || !post->videoUrl().isEmpty();
     map["videoUrl"] = post->videoUrl();
     map["hasVideo"] = !post->videoUrl().isEmpty();
+    map["isGallery"] = post->isGallery();
+    map["galleryImages"] = post->galleryImages();
+    map["galleryCount"] = post->galleryCount();
 
     bool hasSpoiler = post->selfText().contains(">!") || post->isNSFW();
     map["hasSpoiler"] = hasSpoiler;
-    map["showSpoiler"] = !hasSpoiler;
+    map["showSpoiler"] = !hasSpoiler || !m_filterSpoilers;
 
     return map;
 }
@@ -512,6 +1017,7 @@ QVariantMap RedditController::commentToMap(RedditComment *comment)
     map["isMod"] = comment->isMod();
 
     map["body"] = comment->body();
+    map["bodyHtml"] = Encoding::markdownToHtml(comment->body());
     map["score"] = comment->score();
     map["scoreString"] = QString::number(comment->score());
     map["depth"] = comment->depth();
@@ -522,7 +1028,7 @@ QVariantMap RedditController::commentToMap(RedditComment *comment)
 
     bool hasSpoiler = comment->body().contains(">!");
     map["hasSpoiler"] = hasSpoiler;
-    map["showSpoiler"] = !hasSpoiler;
+    map["showSpoiler"] = !hasSpoiler || !m_filterSpoilers;
 
     return map;
 }
@@ -542,8 +1048,8 @@ void RedditController::onHomeLoaded(RedditListing *listing)
 
         for (int i = 0; i < listing->size(); ++i) {
             RedditPost *p = qobject_cast<RedditPost*>(listing->items().at(i).value<QObject*>());
-            if (p) {
-                if (i == 0 && !m_isLoadingMore) {
+            if (p && !isPostBlocked(p)) {
+                if (m_feedModel->size() == 0 && !m_isLoadingMore) {
                     m_coverTitle = p->title();
                     m_coverSubreddit = p->subredditDisplayName();
                     m_coverScore = (p->score() >= 1000) ? QString("%1k").arg(QString::number(p->score() / 1000.0, 'f', 1)) : QString::number(p->score());
@@ -571,8 +1077,8 @@ void RedditController::onSubredditLoaded(RedditListing *listing)
 
         for (int i = 0; i < listing->size(); ++i) {
             RedditPost *p = qobject_cast<RedditPost*>(listing->items().at(i).value<QObject*>());
-            if (p) {
-                if (i == 0 && !m_isLoadingMore) {
+            if (p && !isPostBlocked(p)) {
+                if (m_subredditModel->size() == 0 && !m_isLoadingMore) {
                     m_coverTitle = p->title();
                     m_coverSubreddit = p->subredditDisplayName();
                     m_coverScore = (p->score() >= 1000) ? QString("%1k").arg(QString::number(p->score() / 1000.0, 'f', 1)) : QString::number(p->score());
@@ -580,6 +1086,50 @@ void RedditController::onSubredditLoaded(RedditListing *listing)
                     emit coverDataChanged();
                 }
                 m_subredditModel->append(postToMap(p));
+            }
+        }
+    }
+}
+
+void RedditController::onUserAboutLoaded(const QVariantMap &userData)
+{
+    setLoading(false);
+    RedditUser user(userData, this);
+
+    m_currentUserProfile["username"] = user.username();
+    m_currentUserProfile["id"] = user.id();
+    m_currentUserProfile["linkKarma"] = user.linkKarma();
+    m_currentUserProfile["linkKarmaString"] = QString::number(user.linkKarma());
+    m_currentUserProfile["commentKarma"] = user.commentKarma();
+    m_currentUserProfile["commentKarmaString"] = QString::number(user.commentKarma());
+    m_currentUserProfile["totalKarma"] = user.totalKarma();
+    m_currentUserProfile["totalKarmaString"] = QString::number(user.totalKarma());
+    m_currentUserProfile["accountAge"] = formatTimeAgo(user.createdAt());
+    m_currentUserProfile["createdDate"] = user.createdAt().isValid() ? user.createdAt().toString("MMM d, yyyy") : "";
+    m_currentUserProfile["iconUrl"] = user.iconUrl();
+    m_currentUserProfile["hasIcon"] = !user.iconUrl().isEmpty();
+    m_currentUserProfile["bannerUrl"] = user.bannerUrl();
+    m_currentUserProfile["hasBanner"] = !user.bannerUrl().isEmpty();
+    m_currentUserProfile["isGold"] = user.isGold();
+    m_currentUserProfile["isMod"] = user.isMod();
+    m_currentUserProfile["isVerified"] = user.isVerified();
+    m_currentUserProfile["bio"] = user.bio();
+    m_currentUserProfile["hasBio"] = !user.bio().isEmpty();
+    m_currentUserProfile["displayName"] = user.displayName();
+
+    emit userProfileChanged();
+}
+
+void RedditController::onUserSubmittedLoaded(RedditListing *listing)
+{
+    setLoading(false);
+    m_userPostsModel->clear();
+
+    if (listing) {
+        for (int i = 0; i < listing->size(); ++i) {
+            RedditPost *p = qobject_cast<RedditPost*>(listing->items().at(i).value<QObject*>());
+            if (p) {
+                m_userPostsModel->append(postToMap(p));
             }
         }
     }
@@ -627,7 +1177,7 @@ void RedditController::onSearchResults(RedditListing *listing)
 
         for (int i = 0; i < listing->size(); ++i) {
             RedditPost *p = qobject_cast<RedditPost*>(listing->items().at(i).value<QObject*>());
-            if (p) {
+            if (p && !isPostBlocked(p)) {
                 m_searchModel->append(postToMap(p));
             }
         }
