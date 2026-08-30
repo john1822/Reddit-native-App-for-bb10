@@ -74,15 +74,6 @@ TabbedPane {
 
                 actions: [
                     ActionItem {
-                        title: _reddit.isLoadingMore ? "Loading..." : "Load More ↓"
-                        imageSource: "asset:///icons/ic_feed.png"
-                        ActionBar.placement: ActionBarPlacement.OnBar
-                        enabled: !_reddit.isLoadingMore
-                        onTriggered: {
-                            _reddit.loadMoreFeed();
-                        }
-                    },
-                    ActionItem {
                         title: "Refresh"
                         imageSource: "asset:///icons/ic_reload.png"
                         ActionBar.placement: ActionBarPlacement.OnBar
@@ -113,6 +104,15 @@ TabbedPane {
                         onTriggered: {
                             _reddit.setFeedSort("top", "all");
                         }
+                    },
+                    ActionItem {
+                        title: _reddit.isLoadingMore ? "Loading..." : "Load More ↓"
+                        imageSource: "asset:///icons/ic_feed.png"
+                        ActionBar.placement: ActionBarPlacement.InOverflow
+                        enabled: !_reddit.isLoadingMore
+                        onTriggered: {
+                            _reddit.loadMoreFeed();
+                        }
                     }
                 ]
 
@@ -127,6 +127,12 @@ TabbedPane {
                         scrollRole: ScrollRole.Main
                         property string currentViewMode: _reddit.viewMode
                         property bool isDataSaver: _reddit.dataSaver
+                        property bool isLoading: _reddit.isLoading
+                        property bool isLoadingMore: _reddit.isLoadingMore
+                        property bool hasMore: _reddit.hasMoreFeed
+                        function loadMore() {
+                            _reddit.loadMoreFeed();
+                        }
                         dataModel: _reddit.feedModel
                         horizontalAlignment: HorizontalAlignment.Fill
                         verticalAlignment: VerticalAlignment.Fill
@@ -291,6 +297,26 @@ TabbedPane {
                                     bottomPadding: 10.0
                                     leftPadding: 14.0
                                     rightPadding: 14.0
+
+                                    // Automatic Infinite Scrolling Trigger
+                                    property bool _autoLoad: (function() {
+                                        if (ListItemData && typeof ListItemData.id !== "undefined") {
+                                            if (itemRoot.ListItem && itemRoot.ListItem.indexPath && itemRoot.ListItem.view) {
+                                                var view = itemRoot.ListItem.view;
+                                                var idx = itemRoot.ListItem.indexPath[0];
+                                                var model = view.dataModel;
+                                                if (model && typeof model.size === "function") {
+                                                    var total = model.size();
+                                                    if (total > 0 && idx >= (total - 6)) {
+                                                        if (!view.isLoading && !view.isLoadingMore && view.hasMore) {
+                                                            view.loadMore();
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        return false;
+                                    })()
 
                                     // Subreddit & Author & Timestamp Line
                                     Container {
@@ -545,6 +571,33 @@ TabbedPane {
                                         topMargin: 8.0
                                         bottomMargin: 2.0
                                     }
+
+                                    // Bottom Loading Indicator when auto-loading next batch
+                                    Container {
+                                        visible: (itemRoot.ListItem && itemRoot.ListItem.indexPath && itemRoot.ListItem.view && itemRoot.ListItem.view.isLoadingMore && itemRoot.ListItem.view.dataModel && typeof itemRoot.ListItem.view.dataModel.size === "function" && itemRoot.ListItem.indexPath[0] === (itemRoot.ListItem.view.dataModel.size() - 1))
+                                        horizontalAlignment: HorizontalAlignment.Center
+                                        topPadding: 16.0
+                                        bottomPadding: 16.0
+
+                                        layout: StackLayout {
+                                            orientation: LayoutOrientation.LeftToRight
+                                        }
+
+                                        ActivityIndicator {
+                                            running: (itemRoot.ListItem && itemRoot.ListItem.view && itemRoot.ListItem.view.isLoadingMore)
+                                            preferredWidth: 32.0
+                                            preferredHeight: 32.0
+                                            verticalAlignment: VerticalAlignment.Center
+                                        }
+
+                                        Label {
+                                            text: "Loading more posts..."
+                                            textStyle.fontSize: FontSize.Small
+                                            textStyle.color: Color.create("#888888")
+                                            verticalAlignment: VerticalAlignment.Center
+                                            leftMargin: 12.0
+                                        }
+                                    }
                                 }
                             }
                         ]
@@ -635,6 +688,12 @@ TabbedPane {
                         scrollRole: ScrollRole.Main
                         property string currentViewMode: _reddit.viewMode
                         property bool isDataSaver: _reddit.dataSaver
+                        property bool isLoading: _reddit.isLoading
+                        property bool isLoadingMore: _reddit.isLoadingMore
+                        property bool hasMore: _reddit.hasMoreSubreddit
+                        function loadMore() {
+                            _reddit.loadMoreSubreddit();
+                        }
                         dataModel: _reddit.subredditModel
                         horizontalAlignment: HorizontalAlignment.Fill
                         verticalAlignment: VerticalAlignment.Fill
@@ -1150,6 +1209,26 @@ TabbedPane {
                                     leftPadding: 14.0
                                     rightPadding: 14.0
 
+                                    // Automatic Infinite Scrolling Trigger
+                                    property bool _autoLoad: (function() {
+                                        if (ListItemData && typeof ListItemData.id !== "undefined") {
+                                            if (itemRoot.ListItem && itemRoot.ListItem.indexPath && itemRoot.ListItem.view) {
+                                                var view = itemRoot.ListItem.view;
+                                                var idx = itemRoot.ListItem.indexPath[0];
+                                                var model = view.dataModel;
+                                                if (model && typeof model.size === "function") {
+                                                    var total = model.size();
+                                                    if (total > 0 && idx >= (total - 6)) {
+                                                        if (!view.isLoading && !view.isLoadingMore && view.hasMore) {
+                                                            view.loadMore();
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        return false;
+                                    })()
+
                                     // Subreddit & Author Metadata Line
                                     Container {
                                         layout: StackLayout {
@@ -1398,6 +1477,33 @@ TabbedPane {
                                         topMargin: 8.0
                                         bottomMargin: 2.0
                                     }
+
+                                    // Bottom Loading Indicator when auto-loading next batch
+                                    Container {
+                                        visible: (itemRoot.ListItem && itemRoot.ListItem.indexPath && itemRoot.ListItem.view && itemRoot.ListItem.view.isLoadingMore && itemRoot.ListItem.view.dataModel && typeof itemRoot.ListItem.view.dataModel.size === "function" && itemRoot.ListItem.indexPath[0] === (itemRoot.ListItem.view.dataModel.size() - 1))
+                                        horizontalAlignment: HorizontalAlignment.Center
+                                        topPadding: 16.0
+                                        bottomPadding: 16.0
+
+                                        layout: StackLayout {
+                                            orientation: LayoutOrientation.LeftToRight
+                                        }
+
+                                        ActivityIndicator {
+                                            running: (itemRoot.ListItem && itemRoot.ListItem.view && itemRoot.ListItem.view.isLoadingMore)
+                                            preferredWidth: 32.0
+                                            preferredHeight: 32.0
+                                            verticalAlignment: VerticalAlignment.Center
+                                        }
+
+                                        Label {
+                                            text: "Loading more posts..."
+                                            textStyle.fontSize: FontSize.Small
+                                            textStyle.color: Color.create("#888888")
+                                            verticalAlignment: VerticalAlignment.Center
+                                            leftMargin: 12.0
+                                        }
+                                    }
                                 }
                             }
                         ]
@@ -1473,6 +1579,12 @@ TabbedPane {
                         scrollRole: ScrollRole.Main
                         property string currentViewMode: _reddit.viewMode
                         property bool isDataSaver: _reddit.dataSaver
+                        property bool isLoading: _reddit.isLoading
+                        property bool isLoadingMore: _reddit.isLoadingMore
+                        property bool hasMore: _reddit.hasMoreSearch
+                        function loadMore() {
+                            _reddit.loadMoreSearch();
+                        }
                         dataModel: _reddit.searchModel
                         horizontalAlignment: HorizontalAlignment.Fill
                         verticalAlignment: VerticalAlignment.Fill
@@ -1567,6 +1679,26 @@ TabbedPane {
                                     bottomPadding: 10.0
                                     leftPadding: 14.0
                                     rightPadding: 14.0
+
+                                    // Automatic Infinite Scrolling Trigger
+                                    property bool _autoLoad: (function() {
+                                        if (ListItemData && typeof ListItemData.id !== "undefined") {
+                                            if (itemRoot.ListItem && itemRoot.ListItem.indexPath && itemRoot.ListItem.view) {
+                                                var view = itemRoot.ListItem.view;
+                                                var idx = itemRoot.ListItem.indexPath[0];
+                                                var model = view.dataModel;
+                                                if (model && typeof model.size === "function") {
+                                                    var total = model.size();
+                                                    if (total > 0 && idx >= (total - 6)) {
+                                                        if (!view.isLoading && !view.isLoadingMore && view.hasMore) {
+                                                            view.loadMore();
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        return false;
+                                    })()
 
                                     Container {
                                         layout: StackLayout {
@@ -1725,6 +1857,33 @@ TabbedPane {
                                     Divider {
                                         topMargin: 8.0
                                         bottomMargin: 2.0
+                                    }
+
+                                    // Bottom Loading Indicator when auto-loading next batch
+                                    Container {
+                                        visible: (itemRoot.ListItem && itemRoot.ListItem.indexPath && itemRoot.ListItem.view && itemRoot.ListItem.view.isLoadingMore && itemRoot.ListItem.view.dataModel && typeof itemRoot.ListItem.view.dataModel.size === "function" && itemRoot.ListItem.indexPath[0] === (itemRoot.ListItem.view.dataModel.size() - 1))
+                                        horizontalAlignment: HorizontalAlignment.Center
+                                        topPadding: 16.0
+                                        bottomPadding: 16.0
+
+                                        layout: StackLayout {
+                                            orientation: LayoutOrientation.LeftToRight
+                                        }
+
+                                        ActivityIndicator {
+                                            running: (itemRoot.ListItem && itemRoot.ListItem.view && itemRoot.ListItem.view.isLoadingMore)
+                                            preferredWidth: 32.0
+                                            preferredHeight: 32.0
+                                            verticalAlignment: VerticalAlignment.Center
+                                        }
+
+                                        Label {
+                                            text: "Loading more posts..."
+                                            textStyle.fontSize: FontSize.Small
+                                            textStyle.color: Color.create("#888888")
+                                            verticalAlignment: VerticalAlignment.Center
+                                            leftMargin: 12.0
+                                        }
                                     }
                                 }
                             }
