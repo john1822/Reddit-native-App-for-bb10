@@ -28,6 +28,11 @@ RedditApiAdapter::~RedditApiAdapter()
 {
 }
 
+NetworkManager *RedditApiAdapter::network() const
+{
+    return m_network.data();
+}
+
 void RedditApiAdapter::loadHome(int limit)
 {
     loadSortedFeed("hot", QString(), QString(), limit);
@@ -197,6 +202,77 @@ void RedditApiAdapter::search(const QString &query, const QString &subreddit, co
     }
 }
 
+void RedditApiAdapter::loadMe()
+{
+    if (m_network) {
+        m_network->get("https://oauth.reddit.com/api/v1/me");
+    }
+}
+
+void RedditApiAdapter::loadMySubscribedSubreddits(int limit)
+{
+    if (m_network) {
+        m_network->get(QString("https://oauth.reddit.com/subreddits/mine/subscriber?limit=%1").arg(limit));
+    }
+}
+
+void RedditApiAdapter::loadNotifications(const QString &filter, const QString &after, int limit)
+{
+    QString cleanFilter = filter.trimmed().isEmpty() ? "inbox" : filter.trimmed();
+    QString url = QString("https://oauth.reddit.com/message/%1.json?limit=%2").arg(cleanFilter).arg(limit);
+    if (!after.isEmpty()) {
+        url += QString("&after=%1").arg(after);
+    }
+    if (m_network) {
+        m_network->get(url);
+    }
+}
+
+void RedditApiAdapter::markMessageRead(const QString &id)
+{
+    if (m_network) {
+        QString cleanId = id;
+        if (!cleanId.startsWith("t4_") && !cleanId.startsWith("t1_")) {
+            cleanId = "t4_" + cleanId;
+        }
+        QByteArray postData = QString("id=%1").arg(cleanId).toUtf8();
+        m_network->post("https://oauth.reddit.com/api/read_message", postData);
+    }
+}
+
+void RedditApiAdapter::markAllMessagesRead()
+{
+    if (m_network) {
+        QByteArray postData;
+        m_network->post("https://oauth.reddit.com/api/read_all_messages", postData);
+    }
+}
+
+void RedditApiAdapter::loadChatMessages(const QString &after, int limit)
+{
+    QString url = QString("https://oauth.reddit.com/message/messages.json?limit=%1").arg(limit);
+    if (!after.isEmpty()) {
+        url += QString("&after=%1").arg(after);
+    }
+    if (m_network) {
+        m_network->get(url);
+    }
+}
+
+void RedditApiAdapter::sendChatMessage(const QString &to, const QString &subject, const QString &text)
+{
+    if (m_network) {
+        QString cleanTo = to.trimmed();
+        if (cleanTo.startsWith("u/")) cleanTo = cleanTo.mid(2);
+        QString encodedTo = QString::fromUtf8(QUrl::toPercentEncoding(cleanTo));
+        QString encodedSub = QString::fromUtf8(QUrl::toPercentEncoding(subject.trimmed().isEmpty() ? "Chat message" : subject.trimmed()));
+        QString encodedText = QString::fromUtf8(QUrl::toPercentEncoding(text.trimmed()));
+        QByteArray postData = QString("to=%1&subject=%2&text=%3&api_type=json")
+                              .arg(encodedTo).arg(encodedSub).arg(encodedText).toUtf8();
+        m_network->post("https://oauth.reddit.com/api/compose", postData);
+    }
+}
+
 RedditListing *RedditApiAdapter::parseListing(const QVariantMap &listingData)
 {
     RedditListing *listing = new RedditListing(this);
@@ -222,7 +298,7 @@ RedditListing *RedditApiAdapter::parseListing(const QVariantMap &listingData)
                         if (kind == "t3") {
                             RedditPost *post = RedditPost::fromJson(itemData, listing);
                             listing->addItem(post);
-                        } else if (kind == "t1") {
+                        } else if (kind == "t1" || kind == "t4") {
                             RedditComment *comment = RedditComment::fromJson(itemData, listing);
                             listing->addItem(comment);
                         } else if (kind == "t5") {
@@ -285,6 +361,23 @@ void RedditApiAdapter::onNetworkRequestCompleted(QNetworkReply *reply)
         return;
     }
 
+    // Authenticated user /api/v1/me response
+    if (path.endsWith("/api/v1/me") || path.endsWith("/api/v1/me.json")) {
+        if (parsed.canConvert<QVariantMap>()) {
+            emit meLoaded(parsed.toMap());
+            return;
+        }
+    }
+
+    // Subscribed subreddits response
+    if (path.contains("/subreddits/mine/")) {
+        if (parsed.canConvert<QVariantMap>()) {
+            RedditListing *subListing = parseListing(parsed.toMap());
+            emit mySubredditsLoaded(subListing);
+            return;
+        }
+    }
+
     // User profile about response
     if (path.contains("/user/") && (path.endsWith("/about") || path.endsWith("/about.json"))) {
         if (parsed.canConvert<QVariantMap>()) {
@@ -323,9 +416,9 @@ void RedditApiAdapter::onNetworkRequestCompleted(QNetworkReply *reply)
                 }
             }
 
+            RedditListing *commentsListing = new RedditListing(this);
             if (list.size() > 1 && list.at(1).canConvert<QVariantMap>()) {
                 QVariantMap commentsListingMap = list.at(1).toMap();
-                RedditListing *commentsListing = new RedditListing(this);
                 if (commentsListingMap.contains("data") && commentsListingMap["data"].canConvert<QVariantMap>()) {
                     QVariantMap cData = commentsListingMap["data"].toMap();
                     if (cData.contains("children") && cData["children"].canConvert<QVariantList>()) {
@@ -341,8 +434,10 @@ void RedditApiAdapter::onNetworkRequestCompleted(QNetworkReply *reply)
                         }
                     }
                 }
-                emit commentsLoaded(commentsListing);
             }
+            emit commentsLoaded(commentsListing);
+        } else {
+            emit commentsLoaded(new RedditListing(this));
         }
         return;
     }
@@ -352,7 +447,11 @@ void RedditApiAdapter::onNetworkRequestCompleted(QNetworkReply *reply)
         QVariantMap rootMap = parsed.toMap();
         RedditListing *listing = parseListing(rootMap);
 
-        if (path.contains("/search")) {
+        if (path.contains("/message/messages")) {
+            emit chatMessagesLoaded(listing);
+        } else if (path.contains("/message/")) {
+            emit notificationsLoaded(listing);
+        } else if (path.contains("/search")) {
             emit searchLoaded(listing);
         } else if (path.contains("/user/") && (path.contains("/submitted") || path.contains("/overview"))) {
             emit userSubmittedLoaded(listing);
@@ -361,6 +460,8 @@ void RedditApiAdapter::onNetworkRequestCompleted(QNetworkReply *reply)
         } else {
             emit homeLoaded(listing);
         }
+    } else if (path.contains("/api/compose")) {
+        emit messageSent(true, "Message sent successfully!");
     }
 }
 

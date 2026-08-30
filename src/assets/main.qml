@@ -8,11 +8,18 @@ TabbedPane {
     onActiveTabChanged: {
         if (activeTab === subredditsTab && _reddit.subredditModel.size() === 0) {
             _reddit.loadSubreddit(_reddit.currentSubreddit);
+        } else if (typeof notificationsTab !== "undefined" && activeTab === notificationsTab) {
+            _reddit.loadNotifications(_reddit.currentNotificationFilter);
+        } else if (typeof chatTab !== "undefined" && activeTab === chatTab) {
+            _reddit.startChatPoll();
+        } else {
+            _reddit.stopChatPoll();
         }
     }
 
     onCreationCompleted: {
         Application.setCover(activeCover);
+        activeTab = feedsTab;
         _reddit.loadHomeFeed();
     }
 
@@ -20,6 +27,13 @@ TabbedPane {
     keyListeners: [
         KeyListener {
             onKeyPressed: {
+                // If user is currently typing in any text field, ignore shortcut keys so normal typing works!
+                if (_reddit.isInputFocused) return;
+                if (typeof subInputField !== "undefined" && subInputField && subInputField.focused) return;
+                if (typeof searchField !== "undefined" && searchField && searchField.focused) return;
+                if (typeof keywordInputField !== "undefined" && keywordInputField && keywordInputField.focused) return;
+                if (typeof subBlacklistInputField !== "undefined" && subBlacklistInputField && subBlacklistInputField.focused) return;
+
                 var k = event.key;
                 if (k == 114 || k == 82) { // 'r' or 'R' -> Refresh active tab
                     if (rootTabbedPane.activeTab === feedsTab) {
@@ -35,8 +49,6 @@ TabbedPane {
                     if (_reddit.activePost && _reddit.activePost.id) {
                         _reddit.toggleSavePost(_reddit.activePost);
                     }
-                } else if (k == 99 || k == 67) { // 'c' or 'C' -> Toggle Card / Compact
-                    _reddit.toggleViewMode();
                 } else if (k == 100 || k == 68) { // 'd' or 'D' -> Toggle Data Saver
                     _reddit.toggleDataSaver();
                 } else if (k == 106 || k == 74) { // 'j' or 'J' -> Scroll Down
@@ -63,15 +75,21 @@ TabbedPane {
                     if (rootTabbedPane.activeTab === feedsTab) _reddit.loadMoreFeed();
                     else if (rootTabbedPane.activeTab === subredditsTab) _reddit.loadMoreSubreddit();
                     else if (rootTabbedPane.activeTab === searchTab) _reddit.loadMoreSearch();
-                } else if (k == 49 || k == 104 || k == 72) { // '1' or 'h' or 'H' -> Feeds (Home) Tab
+                } else if (k == 49 || k == 104 || k == 72) { // '1' or 'h' or 'H' -> Feeds (Home) Tab (1st)
                     rootTabbedPane.activeTab = feedsTab;
-                } else if (k == 50 || k == 101 || k == 69) { // '2' or 'e' or 'E' -> Subreddits (Explore) Tab
+                } else if (k == 50 || k == 101 || k == 69) { // '2' or 'e' or 'E' -> Subreddits (Explore) Tab (2nd)
                     rootTabbedPane.activeTab = subredditsTab;
-                } else if (k == 51 || k == 102 || k == 70 || k == 47) { // '3' or 'f' or 'F' or '/' -> Search Tab
+                } else if (k == 51 || k == 110 || k == 78) { // '3' or 'n' or 'N' -> Notifications Tab (3rd)
+                    rootTabbedPane.activeTab = notificationsTab;
+                } else if (k == 52 || k == 99 || k == 67) { // '4' or 'c' or 'C' -> Chat Tab (4th)
+                    rootTabbedPane.activeTab = chatTab;
+                } else if (k == 53 || k == 102 || k == 70 || k == 47) { // '5' or 'f' or 'F' or '/' -> Search Tab (5th)
                     rootTabbedPane.activeTab = searchTab;
-                } else if (k == 52 || k == 118 || k == 86) { // '4' or 'v' or 'V' -> Saved Tab
+                } else if (k == 54 || k == 118 || k == 86) { // '6' or 'v' or 'V' -> Saved Tab (6th)
                     rootTabbedPane.activeTab = savedTab;
-                } else if (k == 53 || k == 97 || k == 65) { // '5' or 'a' or 'A' -> About Tab
+                } else if (k == 55 || k == 111 || k == 79) { // '7' or 'o' or 'O' -> Settings Tab (7th)
+                    rootTabbedPane.activeTab = settingsTab;
+                } else if (k == 56 || k == 97 || k == 65) { // '8' or 'a' or 'A' -> About Tab (8th)
                     rootTabbedPane.activeTab = aboutTab;
                 }
             }
@@ -79,7 +97,7 @@ TabbedPane {
     ]
 
     // ==========================================
-    // TAB 1: FEEDS (HOME & POPULAR WITH SORTING)
+    // TAB 2: FEEDS (HOME & POPULAR WITH SORTING)
     // ==========================================
     Tab {
         id: feedsTab
@@ -145,7 +163,9 @@ TabbedPane {
                             _reddit.loadMoreFeed();
                         }
                     }
-                ]                Container {
+                ]
+
+                Container {
                     layout: DockLayout {}
                     horizontalAlignment: HorizontalAlignment.Fill
                     verticalAlignment: VerticalAlignment.Fill
@@ -165,6 +185,23 @@ TabbedPane {
                         property bool hasMore: _reddit.hasMoreFeed
                         function loadMore() {
                             _reddit.loadMoreFeed();
+                        }
+                        function openSubreddit(subName) {
+                            if (!subName || subName.length === 0) return;
+                            var clean = subName.trim();
+                            if (clean.indexOf("r/") === 0) clean = clean.substring(2);
+                            _reddit.loadSubreddit(clean);
+                            rootTabbedPane.activeTab = subredditsTab;
+                        }
+                        function openUserProfile(username) {
+                            if (!username || username.length === 0) return;
+                            var clean = username.trim();
+                            if (clean.indexOf("u/") === 0) clean = clean.substring(2);
+                            _reddit.loadUserProfile(clean);
+                            var userPage = userProfileComponent.createObject();
+                            if (userPage) {
+                                feedNavPane.push(userPage);
+                            }
                         }
                         dataModel: _reddit.feedModel
                         horizontalAlignment: HorizontalAlignment.Fill
@@ -364,11 +401,25 @@ TabbedPane {
                                             textStyle.fontWeight: FontWeight.Bold
                                             textStyle.fontSize: FontSize.XSmall
                                             textStyle.color: Color.create(itemRoot.ListItem.view.themeAccent)
+                                            gestureHandlers: [
+                                                TapHandler {
+                                                    onTapped: {
+                                                        itemRoot.ListItem.view.openSubreddit(ListItemData.subreddit);
+                                                    }
+                                                }
+                                            ]
                                         }
                                         Label {
                                             text: " • u/" + (ListItemData.author ? ListItemData.author : "")
                                             textStyle.fontSize: FontSize.XSmall
                                             textStyle.color: Color.create("#888888")
+                                            gestureHandlers: [
+                                                TapHandler {
+                                                    onTapped: {
+                                                        itemRoot.ListItem.view.openUserProfile(ListItemData.author);
+                                                    }
+                                                }
+                                            ]
                                         }
                                         Label {
                                             text: " • " + (ListItemData.createdAgo ? ListItemData.createdAgo : "")
@@ -653,13 +704,6 @@ TabbedPane {
                         ]
                     }
                 }
-
-                attachedObjects: [
-                    ComponentDefinition {
-                        id: postDetailComponent
-                        source: "PostDetailPage.qml"
-                    }
-                ]
             }
         }
     }
@@ -769,6 +813,22 @@ TabbedPane {
                         function loadMore() {
                             _reddit.loadMoreSubreddit();
                         }
+                        function openSubreddit(subName) {
+                            if (!subName || subName.length === 0) return;
+                            var clean = subName.trim();
+                            if (clean.indexOf("r/") === 0) clean = clean.substring(2);
+                            _reddit.loadSubreddit(clean);
+                        }
+                        function openUserProfile(username) {
+                            if (!username || username.length === 0) return;
+                            var clean = username.trim();
+                            if (clean.indexOf("u/") === 0) clean = clean.substring(2);
+                            _reddit.loadUserProfile(clean);
+                            var userPage = userProfileComponent.createObject();
+                            if (userPage) {
+                                subNavPane.push(userPage);
+                            }
+                        }
                         dataModel: _reddit.subredditModel
                         horizontalAlignment: HorizontalAlignment.Fill
                         verticalAlignment: VerticalAlignment.Fill
@@ -776,7 +836,7 @@ TabbedPane {
                         onTriggered: {
                             var item = dataModel.data(indexPath);
                             _reddit.setActivePostFromMap(item);
-                            var page = subPostDetailComponent.createObject();
+                            var page = postDetailComponent.createObject();
                             subNavPane.push(page);
                         }
 
@@ -918,6 +978,9 @@ TabbedPane {
                                         text: _reddit.currentSubreddit ? _reddit.currentSubreddit : "gadgets"
                                         layoutProperties: StackLayoutProperties {
                                             spaceQuota: 1.0
+                                        }
+                                        onFocusedChanged: {
+                                            _reddit.setInputFocused(focused);
                                         }
                                         input {
                                             submitKey: SubmitKey.Go
@@ -1410,6 +1473,13 @@ TabbedPane {
                                             textStyle.fontSize: FontSize.XSmall
                                             textStyle.fontWeight: FontWeight.Bold
                                             textStyle.color: Color.create(itemRoot.ListItem.view.themeAccent)
+                                            gestureHandlers: [
+                                                TapHandler {
+                                                    onTapped: {
+                                                        itemRoot.ListItem.view.openUserProfile(ListItemData.author);
+                                                    }
+                                                }
+                                            ]
                                         }
                                         Label {
                                             text: " • " + (ListItemData.createdAgo ? ListItemData.createdAgo : "")
@@ -1737,7 +1807,49 @@ TabbedPane {
     }
 
     // ==========================================
-    // TAB 3: SEARCH
+    // TAB 3: NOTIFICATIONS (INBOX & REPLIES)
+    // ==========================================
+    Tab {
+        id: notificationsTab
+        title: _reddit.unreadNotificationsCount > 0 ? ("Inbox (" + _reddit.unreadNotificationsCount + ")") : "Notifications"
+        imageSource: "asset:///icons/ic_notifications.png"
+
+        NavigationPane {
+            id: notifNavPane
+
+            onPopTransitionEnded: {
+                page.destroy();
+            }
+
+            NotificationsPage {
+                id: notifMainPage
+            }
+        }
+    }
+
+    // ==========================================
+    // TAB 4: CHAT (DIRECT MESSAGES & LIVE CHAT)
+    // ==========================================
+    Tab {
+        id: chatTab
+        title: "Chat"
+        imageSource: "asset:///icons/ic_chat.png"
+
+        NavigationPane {
+            id: chatNavPane
+
+            onPopTransitionEnded: {
+                page.destroy();
+            }
+
+            ChatPage {
+                id: chatMainPage
+            }
+        }
+    }
+
+    // ==========================================
+    // TAB 5: SEARCH
     // ==========================================
     Tab {
         id: searchTab
@@ -1801,6 +1913,23 @@ TabbedPane {
                         function loadMore() {
                             _reddit.loadMoreSearch();
                         }
+                        function openSubreddit(subName) {
+                            if (!subName || subName.length === 0) return;
+                            var clean = subName.trim();
+                            if (clean.indexOf("r/") === 0) clean = clean.substring(2);
+                            _reddit.loadSubreddit(clean);
+                            rootTabbedPane.activeTab = subredditsTab;
+                        }
+                        function openUserProfile(username) {
+                            if (!username || username.length === 0) return;
+                            var clean = username.trim();
+                            if (clean.indexOf("u/") === 0) clean = clean.substring(2);
+                            _reddit.loadUserProfile(clean);
+                            var userPage = userProfileComponent.createObject();
+                            if (userPage) {
+                                searchNavPane.push(userPage);
+                            }
+                        }
                         dataModel: _reddit.searchModel
                         horizontalAlignment: HorizontalAlignment.Fill
                         verticalAlignment: VerticalAlignment.Fill
@@ -1808,7 +1937,7 @@ TabbedPane {
                         onTriggered: {
                             var item = dataModel.data(indexPath);
                             _reddit.setActivePostFromMap(item);
-                            var page = searchPostDetailComponent.createObject();
+                            var page = postDetailComponent.createObject();
                             searchNavPane.push(page);
                         }
 
@@ -1845,6 +1974,9 @@ TabbedPane {
                                     hintText: (_reddit.searchSubreddit ? ("Search in r/" + _reddit.searchSubreddit + "...") : "Search Reddit...")
                                     layoutProperties: StackLayoutProperties {
                                         spaceQuota: 1.0
+                                    }
+                                    onFocusedChanged: {
+                                        _reddit.setInputFocused(focused);
                                     }
                                     input {
                                         submitKey: SubmitKey.Submit
@@ -2191,11 +2323,25 @@ TabbedPane {
                                             textStyle.fontWeight: FontWeight.Bold
                                             textStyle.fontSize: FontSize.XSmall
                                             textStyle.color: Color.create(itemRoot.ListItem.view.themeAccent)
+                                            gestureHandlers: [
+                                                TapHandler {
+                                                    onTapped: {
+                                                        itemRoot.ListItem.view.openSubreddit(ListItemData.subreddit);
+                                                    }
+                                                }
+                                            ]
                                         }
                                         Label {
                                             text: " • u/" + (ListItemData.author ? ListItemData.author : "")
                                             textStyle.fontSize: FontSize.XSmall
                                             textStyle.color: Color.create("#888888")
+                                            gestureHandlers: [
+                                                TapHandler {
+                                                    onTapped: {
+                                                        itemRoot.ListItem.view.openUserProfile(ListItemData.author);
+                                                    }
+                                                }
+                                            ]
                                         }
                                     }
 
@@ -2353,6 +2499,23 @@ TabbedPane {
                         property string themeCardBackground: _reddit.cardBackgroundColor
                         property string currentViewMode: _reddit.viewMode
                         property bool isDataSaver: _reddit.dataSaver
+                        function openSubreddit(subName) {
+                            if (!subName || subName.length === 0) return;
+                            var clean = subName.trim();
+                            if (clean.indexOf("r/") === 0) clean = clean.substring(2);
+                            _reddit.loadSubreddit(clean);
+                            rootTabbedPane.activeTab = subredditsTab;
+                        }
+                        function openUserProfile(username) {
+                            if (!username || username.length === 0) return;
+                            var clean = username.trim();
+                            if (clean.indexOf("u/") === 0) clean = clean.substring(2);
+                            _reddit.loadUserProfile(clean);
+                            var userPage = userProfileComponent.createObject();
+                            if (userPage) {
+                                savedNavPane.push(userPage);
+                            }
+                        }
                         dataModel: (savedPage.activeMode === "saved" ? _reddit.savedPostsModel : _reddit.recentPostsModel)
                         horizontalAlignment: HorizontalAlignment.Fill
                         verticalAlignment: VerticalAlignment.Fill
@@ -2360,7 +2523,7 @@ TabbedPane {
                         onTriggered: {
                             var item = dataModel.data(indexPath);
                             _reddit.setActivePostFromMap(item);
-                            var page = savedPostDetailComponent.createObject();
+                            var page = postDetailComponent.createObject();
                             savedNavPane.push(page);
                         }
 
@@ -2483,11 +2646,25 @@ TabbedPane {
                                             textStyle.fontWeight: FontWeight.Bold
                                             textStyle.fontSize: FontSize.XSmall
                                             textStyle.color: Color.create(itemRoot.ListItem.view.themeAccent)
+                                            gestureHandlers: [
+                                                TapHandler {
+                                                    onTapped: {
+                                                        itemRoot.ListItem.view.openSubreddit(ListItemData.subreddit);
+                                                    }
+                                                }
+                                            ]
                                         }
                                         Label {
                                             text: " • u/" + (ListItemData.author ? ListItemData.author : "")
                                             textStyle.fontSize: FontSize.XSmall
                                             textStyle.color: Color.create("#888888")
+                                            gestureHandlers: [
+                                                TapHandler {
+                                                    onTapped: {
+                                                        itemRoot.ListItem.view.openUserProfile(ListItemData.author);
+                                                    }
+                                                }
+                                            ]
                                         }
                                     }
 
@@ -2646,747 +2823,160 @@ TabbedPane {
     }
 
     // ==========================================
-    // TAB 5: ABOUT / SETTINGS / DATA SAVER / FILTERS
+    // TAB 5: SETTINGS (BETWEEN SAVED AND ABOUT)
+    // ==========================================
+    Tab {
+        id: settingsTab
+        title: "Settings"
+        imageSource: "asset:///icons/ic_settings.png"
+
+        NavigationPane {
+            id: settingsNavPane
+
+            onPopTransitionEnded: {
+                page.destroy();
+            }
+
+            SettingsPage {
+                id: settingsPage
+            }
+        }
+    }
+
+    // ==========================================
+    // TAB 6: ABOUT APP & SYSTEM INFORMATION
     // ==========================================
     Tab {
         id: aboutTab
         title: "About"
         imageSource: "asset:///icons/ic_info.png"
 
-        Page {
-            id: settingsPage
-            actionBarAutoHideBehavior: ActionBarAutoHideBehavior.HideOnScroll
+        NavigationPane {
+            id: aboutNavPane
 
-            onCreationCompleted: {
-                updateFilterChips();
-                _reddit.filterSettingsChanged.connect(updateFilterChips);
-                _reddit.refreshStorageInfo();
+            onPopTransitionEnded: {
+                page.destroy();
             }
 
-            function updateFilterChips() {
-                if (typeof keywordChipsRow !== "undefined" && keywordChipsRow) {
-                    keywordChipsRow.removeAll();
-                    var kws = _reddit.blacklistedKeywords;
-                    if (kws) {
-                        for (var i = 0; i < kws.length; ++i) {
-                            var k = kws[i];
-                            var chip = keywordChipComponent.createObject();
-                            if (chip) {
-                                chip.itemName = k;
-                                keywordChipsRow.add(chip);
-                            }
-                        }
-                    }
+            Page {
+                id: aboutPage
+                actionBarAutoHideBehavior: ActionBarAutoHideBehavior.HideOnScroll
+
+                titleBar: TitleBar {
+                    title: "About Reddit"
+                    scrollBehavior: TitleBarScrollBehavior.NonSticky
                 }
 
-                if (typeof subBlacklistChipsRow !== "undefined" && subBlacklistChipsRow) {
-                    subBlacklistChipsRow.removeAll();
-                    var subs = _reddit.blacklistedSubreddits;
-                    if (subs) {
-                        for (var j = 0; j < subs.length; ++j) {
-                            var s = subs[j];
-                            var sChip = subBlacklistChipComponent.createObject();
-                            if (sChip) {
-                                sChip.itemName = s;
-                                subBlacklistChipsRow.add(sChip);
-                            }
-                        }
-                    }
-                }
-            }
-
-            titleBar: TitleBar {
-                title: "Settings & About"
-                scrollBehavior: TitleBarScrollBehavior.NonSticky
-            }
-
-            ScrollView {
-                scrollRole: ScrollRole.Main
-                horizontalAlignment: HorizontalAlignment.Fill
-                verticalAlignment: VerticalAlignment.Fill
-
-                Container {
+                ScrollView {
+                    scrollRole: ScrollRole.Main
                     horizontalAlignment: HorizontalAlignment.Fill
                     verticalAlignment: VerticalAlignment.Fill
-                    background: Color.create(_reddit.backgroundColor)
-                    topPadding: 20.0
-                    bottomPadding: 24.0
-                    leftPadding: 18.0
-                    rightPadding: 18.0
 
-                    Label {
-                        text: "Reddit for BlackBerry 10"
-                        textStyle.fontSize: FontSize.Large
-                        textStyle.fontWeight: FontWeight.Bold
-                        textStyle.color: Color.White
-                        horizontalAlignment: HorizontalAlignment.Center
-                        bottomMargin: 4.0
-                    }
-
-                    Label {
-                        text: "Modern Edition • v1.4.0"
-                        textStyle.fontSize: FontSize.Small
-                        textStyle.color: Color.create("#888888")
-                        horizontalAlignment: HorizontalAlignment.Center
-                        bottomMargin: 16.0
-                    }
-
-                    Divider {
-                        bottomMargin: 12.0
-                    }
-
-                    // ==========================================
-                    // THEME & ACCENT CUSTOMIZATION SETTINGS
-                    // ==========================================
                     Container {
                         horizontalAlignment: HorizontalAlignment.Fill
-                        background: Color.create(_reddit.surfaceColor)
-                        topPadding: 12.0
-                        bottomPadding: 12.0
-                        leftPadding: 14.0
-                        rightPadding: 14.0
-                        bottomMargin: 14.0
+                        verticalAlignment: VerticalAlignment.Fill
+                        background: Color.create(_reddit.backgroundColor)
+                        topPadding: 20.0
+                        bottomPadding: 24.0
+                        leftPadding: 18.0
+                        rightPadding: 18.0
 
+                        // App Title & Version Header
                         Label {
-                            text: "🎨 Theme & Accent Customizer"
+                            text: "Reddit for BlackBerry 10"
+                            textStyle.fontSize: FontSize.Large
                             textStyle.fontWeight: FontWeight.Bold
-                            textStyle.fontSize: FontSize.Medium
-                            textStyle.color: Color.create(_reddit.accentColor)
-                            bottomMargin: 8.0
-                        }
-
-                        // Theme Mode Switcher
-                        Container {
-                            horizontalAlignment: HorizontalAlignment.Fill
-                            background: Color.create(_reddit.cardBackgroundColor)
-                            topPadding: 8.0
-                            bottomPadding: 8.0
-                            leftPadding: 8.0
-                            rightPadding: 8.0
-                            bottomMargin: 10.0
-
-                            Label {
-                                text: "Background Mode: " + (_reddit.themeMode === "slate" ? "Deep Slate Gray" : "AMOLED Pure Black")
-                                textStyle.fontWeight: FontWeight.Bold
-                                textStyle.fontSize: FontSize.Small
-                                textStyle.color: Color.White
-                                bottomMargin: 6.0
-                            }
-
-                            Container {
-                                layout: StackLayout {
-                                    orientation: LayoutOrientation.LeftToRight
-                                }
-                                horizontalAlignment: HorizontalAlignment.Fill
-
-                                // AMOLED Option
-                                Container {
-                                    layoutProperties: StackLayoutProperties { spaceQuota: 1.0 }
-                                    background: (_reddit.themeMode !== "slate") ? Color.create(_reddit.accentColor) : Color.create("#080808")
-                                    topPadding: 6.0
-                                    bottomPadding: 6.0
-                                    horizontalAlignment: HorizontalAlignment.Center
-                                    rightMargin: 4.0
-
-                                    Label {
-                                        text: "🌑 AMOLED Black"
-                                        textStyle.fontSize: FontSize.XSmall
-                                        textStyle.fontWeight: FontWeight.Bold
-                                        textStyle.color: (_reddit.themeMode !== "slate") ? Color.White : Color.create("#888888")
-                                        horizontalAlignment: HorizontalAlignment.Center
-                                    }
-                                    gestureHandlers: [
-                                        TapHandler {
-                                            onTapped: {
-                                                _reddit.setThemeMode("amoled");
-                                            }
-                                        }
-                                    ]
-                                }
-
-                                // Slate Gray Option
-                                Container {
-                                    layoutProperties: StackLayoutProperties { spaceQuota: 1.0 }
-                                    background: (_reddit.themeMode === "slate") ? Color.create(_reddit.accentColor) : Color.create("#080808")
-                                    topPadding: 6.0
-                                    bottomPadding: 6.0
-                                    horizontalAlignment: HorizontalAlignment.Center
-                                    leftMargin: 4.0
-
-                                    Label {
-                                        text: "🌫️ Deep Slate Gray"
-                                        textStyle.fontSize: FontSize.XSmall
-                                        textStyle.fontWeight: FontWeight.Bold
-                                        textStyle.color: (_reddit.themeMode === "slate") ? Color.White : Color.create("#888888")
-                                        horizontalAlignment: HorizontalAlignment.Center
-                                    }
-                                    gestureHandlers: [
-                                        TapHandler {
-                                            onTapped: {
-                                                _reddit.setThemeMode("slate");
-                                            }
-                                        }
-                                    ]
-                                }
-                            }
-                        }
-
-                        // Accent Color Palette Selector
-                        Container {
-                            horizontalAlignment: HorizontalAlignment.Fill
-                            background: Color.create(_reddit.cardBackgroundColor)
-                            topPadding: 8.0
-                            bottomPadding: 8.0
-                            leftPadding: 8.0
-                            rightPadding: 8.0
-                            bottomMargin: 10.0
-
-                            Label {
-                                text: "Accent Palette:"
-                                textStyle.fontWeight: FontWeight.Bold
-                                textStyle.fontSize: FontSize.Small
-                                textStyle.color: Color.White
-                                bottomMargin: 6.0
-                            }
-
-                            ScrollView {
-                                scrollViewProperties { scrollMode: ScrollMode.Horizontal }
-                                horizontalAlignment: HorizontalAlignment.Fill
-
-                                Container {
-                                    layout: StackLayout { orientation: LayoutOrientation.LeftToRight }
-
-                                    // Reddit Orange
-                                    Container {
-                                        background: (_reddit.accentColor === "#FF4500") ? Color.create("#FF4500") : Color.create("#301005")
-                                        leftPadding: 8.0
-                                        rightPadding: 8.0
-                                        topPadding: 4.0
-                                        bottomPadding: 4.0
-                                        rightMargin: 6.0
-                                        Label {
-                                            text: (_reddit.accentColor === "#FF4500" ? "✓ " : "") + "🔥 Orange"
-                                            textStyle.fontSize: FontSize.XSmall
-                                            textStyle.fontWeight: FontWeight.Bold
-                                            textStyle.color: (_reddit.accentColor === "#FF4500") ? Color.White : Color.create("#FF4500")
-                                        }
-                                        gestureHandlers: [ TapHandler { onTapped: { _reddit.setAccentColor("#FF4500"); } } ]
-                                    }
-
-                                    // Electric Blue
-                                    Container {
-                                        background: (_reddit.accentColor === "#00A8FF") ? Color.create("#00A8FF") : Color.create("#052030")
-                                        leftPadding: 8.0
-                                        rightPadding: 8.0
-                                        topPadding: 4.0
-                                        bottomPadding: 4.0
-                                        rightMargin: 6.0
-                                        Label {
-                                            text: (_reddit.accentColor === "#00A8FF" ? "✓ " : "") + "⚡ Blue"
-                                            textStyle.fontSize: FontSize.XSmall
-                                            textStyle.fontWeight: FontWeight.Bold
-                                            textStyle.color: (_reddit.accentColor === "#00A8FF") ? Color.White : Color.create("#00A8FF")
-                                        }
-                                        gestureHandlers: [ TapHandler { onTapped: { _reddit.setAccentColor("#00A8FF"); } } ]
-                                    }
-
-                                    // Emerald Green
-                                    Container {
-                                        background: (_reddit.accentColor === "#2ECC71") ? Color.create("#2ECC71") : Color.create("#053015")
-                                        leftPadding: 8.0
-                                        rightPadding: 8.0
-                                        topPadding: 4.0
-                                        bottomPadding: 4.0
-                                        rightMargin: 6.0
-                                        Label {
-                                            text: (_reddit.accentColor === "#2ECC71" ? "✓ " : "") + "🌿 Green"
-                                            textStyle.fontSize: FontSize.XSmall
-                                            textStyle.fontWeight: FontWeight.Bold
-                                            textStyle.color: (_reddit.accentColor === "#2ECC71") ? Color.White : Color.create("#2ECC71")
-                                        }
-                                        gestureHandlers: [ TapHandler { onTapped: { _reddit.setAccentColor("#2ECC71"); } } ]
-                                    }
-
-                                    // Cyber Purple
-                                    Container {
-                                        background: (_reddit.accentColor === "#9B59B6") ? Color.create("#9B59B6") : Color.create("#200830")
-                                        leftPadding: 8.0
-                                        rightPadding: 8.0
-                                        topPadding: 4.0
-                                        bottomPadding: 4.0
-                                        rightMargin: 6.0
-                                        Label {
-                                            text: (_reddit.accentColor === "#9B59B6" ? "✓ " : "") + "🔮 Purple"
-                                            textStyle.fontSize: FontSize.XSmall
-                                            textStyle.fontWeight: FontWeight.Bold
-                                            textStyle.color: (_reddit.accentColor === "#9B59B6") ? Color.White : Color.create("#9B59B6")
-                                        }
-                                        gestureHandlers: [ TapHandler { onTapped: { _reddit.setAccentColor("#9B59B6"); } } ]
-                                    }
-
-                                    // Crimson Red
-                                    Container {
-                                        background: (_reddit.accentColor === "#E74C3C") ? Color.create("#E74C3C") : Color.create("#300808")
-                                        leftPadding: 8.0
-                                        rightPadding: 8.0
-                                        topPadding: 4.0
-                                        bottomPadding: 4.0
-                                        rightMargin: 6.0
-                                        Label {
-                                            text: (_reddit.accentColor === "#E74C3C" ? "✓ " : "") + "🍓 Crimson"
-                                            textStyle.fontSize: FontSize.XSmall
-                                            textStyle.fontWeight: FontWeight.Bold
-                                            textStyle.color: (_reddit.accentColor === "#E74C3C") ? Color.White : Color.create("#E74C3C")
-                                        }
-                                        gestureHandlers: [ TapHandler { onTapped: { _reddit.setAccentColor("#E74C3C"); } } ]
-                                    }
-
-                                    // Amber Gold
-                                    Container {
-                                        background: (_reddit.accentColor === "#F39C12") ? Color.create("#F39C12") : Color.create("#302005")
-                                        leftPadding: 8.0
-                                        rightPadding: 8.0
-                                        topPadding: 4.0
-                                        bottomPadding: 4.0
-                                        rightMargin: 6.0
-                                        Label {
-                                            text: (_reddit.accentColor === "#F39C12" ? "✓ " : "") + "⭐ Gold"
-                                            textStyle.fontSize: FontSize.XSmall
-                                            textStyle.fontWeight: FontWeight.Bold
-                                            textStyle.color: (_reddit.accentColor === "#F39C12") ? Color.White : Color.create("#F39C12")
-                                        }
-                                        gestureHandlers: [ TapHandler { onTapped: { _reddit.setAccentColor("#F39C12"); } } ]
-                                    }
-
-                                    // Mint Teal
-                                    Container {
-                                        background: (_reddit.accentColor === "#00D2D3") ? Color.create("#00D2D3") : Color.create("#052525")
-                                        leftPadding: 8.0
-                                        rightPadding: 8.0
-                                        topPadding: 4.0
-                                        bottomPadding: 4.0
-                                        Label {
-                                            text: (_reddit.accentColor === "#00D2D3" ? "✓ " : "") + "💎 Teal"
-                                            textStyle.fontSize: FontSize.XSmall
-                                            textStyle.fontWeight: FontWeight.Bold
-                                            textStyle.color: (_reddit.accentColor === "#00D2D3") ? Color.White : Color.create("#00D2D3")
-                                        }
-                                        gestureHandlers: [ TapHandler { onTapped: { _reddit.setAccentColor("#00D2D3"); } } ]
-                                    }
-                                }
-                            }
-                        }
-
-                        // Reset Theme Button
-                        Button {
-                            text: "↺ Reset Default Theme"
-                            horizontalAlignment: HorizontalAlignment.Fill
-                            onClicked: {
-                                _reddit.resetTheme();
-                            }
-                        }
-                    }
-
-                    // Content Filters & Blacklist Section
-                    Container {
-                        horizontalAlignment: HorizontalAlignment.Fill
-                        background: Color.create(_reddit.surfaceColor)
-                        topPadding: 12.0
-                        bottomPadding: 12.0
-                        leftPadding: 14.0
-                        rightPadding: 14.0
-                        bottomMargin: 14.0
-
-                        Label {
-                            text: "🛡️ Content Moderation & Filters"
-                            textStyle.fontWeight: FontWeight.Bold
-                            textStyle.fontSize: FontSize.Medium
-                            textStyle.color: Color.create(_reddit.accentColor)
-                            bottomMargin: 8.0
-                        }
-
-                        // 1. NSFW Filter Toggle
-                        Container {
-                            horizontalAlignment: HorizontalAlignment.Fill
-                            background: Color.create(_reddit.cardBackgroundColor)
-                            topPadding: 8.0
-                            bottomPadding: 8.0
-                            leftPadding: 10.0
-                            rightPadding: 10.0
-                            bottomMargin: 8.0
-
-                            Label {
-                                text: "🔞 Hide NSFW Content: " + (_reddit.filterNSFW ? "ON (Filtered)" : "OFF (Visible)")
-                                textStyle.fontWeight: FontWeight.Bold
-                                textStyle.fontSize: FontSize.Small
-                                textStyle.color: _reddit.filterNSFW ? Color.create("#00FF66") : Color.create("#AAAAAA")
-                                bottomMargin: 4.0
-                            }
-
-                            Label {
-                                text: "When enabled, Not-Safe-For-Work posts are completely hidden from feeds and search results."
-                                textStyle.fontSize: FontSize.XXSmall
-                                textStyle.color: Color.create("#777777")
-                                multiline: true
-                                bottomMargin: 6.0
-                            }
-
-                            Button {
-                                text: _reddit.filterNSFW ? "Allow NSFW Content" : "Hide NSFW Content"
-                                horizontalAlignment: HorizontalAlignment.Fill
-                                onClicked: {
-                                    _reddit.setFilterNSFW(!_reddit.filterNSFW);
-                                }
-                            }
-                        }
-
-                        // 2. Spoiler Blur Toggle
-                        Container {
-                            horizontalAlignment: HorizontalAlignment.Fill
-                            background: Color.create(_reddit.cardBackgroundColor)
-                            topPadding: 8.0
-                            bottomPadding: 8.0
-                            leftPadding: 10.0
-                            rightPadding: 10.0
-                            bottomMargin: 8.0
-
-                            Label {
-                                text: "🙈 Blur Spoilers: " + (_reddit.filterSpoilers ? "ON (Blurred)" : "OFF (Revealed)")
-                                textStyle.fontWeight: FontWeight.Bold
-                                textStyle.fontSize: FontSize.Small
-                                textStyle.color: _reddit.filterSpoilers ? Color.create("#00FF66") : Color.create("#AAAAAA")
-                                bottomMargin: 4.0
-                            }
-
-                            Label {
-                                text: "When enabled, spoiler-tagged post text and comments remain hidden until tapped."
-                                textStyle.fontSize: FontSize.XXSmall
-                                textStyle.color: Color.create("#777777")
-                                multiline: true
-                                bottomMargin: 6.0
-                            }
-
-                            Button {
-                                text: _reddit.filterSpoilers ? "Reveal Spoilers by Default" : "Blur Spoilers by Default"
-                                horizontalAlignment: HorizontalAlignment.Fill
-                                onClicked: {
-                                    _reddit.setFilterSpoilers(!_reddit.filterSpoilers);
-                                }
-                            }
-                        }
-
-                        // 3. Keyword Blacklist
-                        Container {
-                            horizontalAlignment: HorizontalAlignment.Fill
-                            background: Color.create(_reddit.cardBackgroundColor)
-                            topPadding: 8.0
-                            bottomPadding: 8.0
-                            leftPadding: 10.0
-                            rightPadding: 10.0
-                            bottomMargin: 8.0
-
-                            Label {
-                                text: "🚫 Blacklisted Keywords (" + _reddit.blacklistedKeywords.length + ")"
-                                textStyle.fontWeight: FontWeight.Bold
-                                textStyle.fontSize: FontSize.Small
-                                textStyle.color: Color.White
-                                bottomMargin: 4.0
-                            }
-
-                            Label {
-                                text: "Posts containing these keywords in the title will be suppressed from your feed."
-                                textStyle.fontSize: FontSize.XXSmall
-                                textStyle.color: Color.create("#777777")
-                                multiline: true
-                                bottomMargin: 6.0
-                            }
-
-                            Container {
-                                layout: StackLayout {
-                                    orientation: LayoutOrientation.LeftToRight
-                                }
-                                horizontalAlignment: HorizontalAlignment.Fill
-                                bottomMargin: 6.0
-
-                                TextField {
-                                    id: keywordInputField
-                                    hintText: "Enter keyword to block..."
-                                    layoutProperties: StackLayoutProperties { spaceQuota: 1.0 }
-                                    input {
-                                        submitKey: SubmitKey.Done
-                                        onSubmitted: {
-                                            if (keywordInputField.text.trim().length > 0) {
-                                                _reddit.addBlacklistedKeyword(keywordInputField.text.trim());
-                                                keywordInputField.text = "";
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Button {
-                                    text: "Block"
-                                    preferredWidth: 90.0
-                                    onClicked: {
-                                        if (keywordInputField.text.trim().length > 0) {
-                                            _reddit.addBlacklistedKeyword(keywordInputField.text.trim());
-                                            keywordInputField.text = "";
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Dynamic Keyword Chips ScrollView
-                            ScrollView {
-                                visible: _reddit.blacklistedKeywords.length > 0
-                                scrollViewProperties { scrollMode: ScrollMode.Horizontal }
-                                horizontalAlignment: HorizontalAlignment.Fill
-
-                                Container {
-                                    id: keywordChipsRow
-                                    layout: StackLayout { orientation: LayoutOrientation.LeftToRight }
-                                }
-                            }
-                        }
-
-                        // 4. Subreddit Blacklist
-                        Container {
-                            horizontalAlignment: HorizontalAlignment.Fill
-                            background: Color.create(_reddit.cardBackgroundColor)
-                            topPadding: 8.0
-                            bottomPadding: 8.0
-                            leftPadding: 10.0
-                            rightPadding: 10.0
-
-                            Label {
-                                text: "⛔ Blacklisted Subreddits (" + _reddit.blacklistedSubreddits.length + ")"
-                                textStyle.fontWeight: FontWeight.Bold
-                                textStyle.fontSize: FontSize.Small
-                                textStyle.color: Color.White
-                                bottomMargin: 4.0
-                            }
-
-                            Label {
-                                text: "Posts from these communities will be filtered out of discovery feeds and search results."
-                                textStyle.fontSize: FontSize.XXSmall
-                                textStyle.color: Color.create("#777777")
-                                multiline: true
-                                bottomMargin: 6.0
-                            }
-
-                            Container {
-                                layout: StackLayout {
-                                    orientation: LayoutOrientation.LeftToRight
-                                }
-                                horizontalAlignment: HorizontalAlignment.Fill
-                                bottomMargin: 6.0
-
-                                TextField {
-                                    id: subBlacklistInputField
-                                    hintText: "e.g. memes..."
-                                    layoutProperties: StackLayoutProperties { spaceQuota: 1.0 }
-                                    input {
-                                        submitKey: SubmitKey.Done
-                                        onSubmitted: {
-                                            if (subBlacklistInputField.text.trim().length > 0) {
-                                                _reddit.addBlacklistedSubreddit(subBlacklistInputField.text.trim());
-                                                subBlacklistInputField.text = "";
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Button {
-                                    text: "Block"
-                                    preferredWidth: 90.0
-                                    onClicked: {
-                                        if (subBlacklistInputField.text.trim().length > 0) {
-                                            _reddit.addBlacklistedSubreddit(subBlacklistInputField.text.trim());
-                                            subBlacklistInputField.text = "";
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Dynamic Subreddit Blacklist Chips ScrollView
-                            ScrollView {
-                                visible: _reddit.blacklistedSubreddits.length > 0
-                                scrollViewProperties { scrollMode: ScrollMode.Horizontal }
-                                horizontalAlignment: HorizontalAlignment.Fill
-
-                                Container {
-                                    id: subBlacklistChipsRow
-                                    layout: StackLayout { orientation: LayoutOrientation.LeftToRight }
-                                }
-                            }
-                        }
-                    }
-
-                    // ==========================================
-                    // STORAGE & CACHE CLEANER SETTINGS
-                    // ==========================================
-                    Container {
-                        horizontalAlignment: HorizontalAlignment.Fill
-                        background: Color.create(_reddit.surfaceColor)
-                        topPadding: 12.0
-                        bottomPadding: 12.0
-                        leftPadding: 14.0
-                        rightPadding: 14.0
-                        bottomMargin: 14.0
-
-                        Label {
-                            text: "💾 Storage & Cache Manager"
-                            textStyle.fontWeight: FontWeight.Bold
-                            textStyle.fontSize: FontSize.Medium
-                            textStyle.color: Color.create(_reddit.accentColor)
-                            bottomMargin: 8.0
-                        }
-
-                        // Storage Metrics Grid
-                        Container {
-                            horizontalAlignment: HorizontalAlignment.Fill
-                            background: Color.create(_reddit.cardBackgroundColor)
-                            topPadding: 10.0
-                            bottomPadding: 10.0
-                            leftPadding: 10.0
-                            rightPadding: 10.0
-                            bottomMargin: 10.0
-
-                            Label {
-                                text: "🖼️ Image Disk Cache: " + (_reddit.imageCacheSize ? _reddit.imageCacheSize : "0 B")
-                                textStyle.fontSize: FontSize.Small
-                                textStyle.color: Color.White
-                                bottomMargin: 4.0
-                            }
-
-                            Label {
-                                text: "📌 Offline Saved Posts: " + (_reddit.savedDataSize ? _reddit.savedDataSize : "0 B")
-                                textStyle.fontSize: FontSize.Small
-                                textStyle.color: Color.White
-                                bottomMargin: 4.0
-                            }
-
-                            Label {
-                                text: "🕒 Browsing History: " + (_reddit.historyDataSize ? _reddit.historyDataSize : "0 B")
-                                textStyle.fontSize: FontSize.Small
-                                textStyle.color: Color.White
-                                bottomMargin: 4.0
-                            }
-
-                            Divider {
-                                topMargin: 4.0
-                                bottomMargin: 6.0
-                            }
-
-                            Label {
-                                text: "📊 Total App Footprint: " + (_reddit.totalStorageSize ? _reddit.totalStorageSize : "0 B")
-                                textStyle.fontWeight: FontWeight.Bold
-                                textStyle.fontSize: FontSize.Small
-                                textStyle.color: Color.create("#00FF66")
-                            }
-                        }
-
-                        // Cleaner Action Buttons
-                        Container {
-                            layout: StackLayout {
-                                orientation: LayoutOrientation.TopToBottom
-                            }
-                            horizontalAlignment: HorizontalAlignment.Fill
-
-                            Button {
-                                text: "🧹 Clear Image Cache"
-                                horizontalAlignment: HorizontalAlignment.Fill
-                                bottomMargin: 6.0
-                                onClicked: {
-                                    _reddit.clearImageCache();
-                                }
-                            }
-
-                            Button {
-                                text: "⚡ Clear All Cache & History"
-                                horizontalAlignment: HorizontalAlignment.Fill
-                                onClicked: {
-                                    _reddit.clearAllCache();
-                                }
-                            }
-                        }
-                    }
-
-                    // Data Saver Mode Setting
-                    Container {
-                        horizontalAlignment: HorizontalAlignment.Fill
-                        background: Color.create(_reddit.surfaceColor)
-                        topPadding: 12.0
-                        bottomPadding: 12.0
-                        leftPadding: 14.0
-                        rightPadding: 14.0
-                        bottomMargin: 12.0
-
-                        Label {
-                            text: "Data Saver Mode: " + (_reddit.dataSaver ? "⚡ ENABLED" : "OFF")
-                            textStyle.fontWeight: FontWeight.Bold
-                            textStyle.fontSize: FontSize.Medium
-                            textStyle.color: _reddit.dataSaver ? Color.create("#00FF66") : Color.create("#AAAAAA")
+                            textStyle.color: Color.White
+                            horizontalAlignment: HorizontalAlignment.Center
                             bottomMargin: 4.0
                         }
 
                         Label {
-                            text: "When enabled, feed thumbnail downloads are suppressed to save cellular data bandwidth."
-                            textStyle.fontSize: FontSize.XSmall
-                            textStyle.color: Color.create("#777777")
-                            multiline: true
-                            bottomMargin: 8.0
+                            text: "Modern Edition • v1.4.0"
+                            textStyle.fontSize: FontSize.Small
+                            textStyle.color: Color.create("#888888")
+                            horizontalAlignment: HorizontalAlignment.Center
+                            bottomMargin: 14.0
                         }
 
-                        Button {
-                            text: _reddit.dataSaver ? "Disable Data Saver" : "Enable Data Saver"
+                        Divider {
+                            bottomMargin: 14.0
+                        }
+
+                        // ==========================================
+                        // APP INFORMATION & SYSTEM ARCHITECTURE
+                        // ==========================================
+                        Container {
                             horizontalAlignment: HorizontalAlignment.Fill
-                            onClicked: {
-                                _reddit.toggleDataSaver();
+                            background: Color.create(_reddit.surfaceColor)
+                            topPadding: 14.0
+                            bottomPadding: 14.0
+                            leftPadding: 14.0
+                            rightPadding: 14.0
+                            bottomMargin: 14.0
+
+                            Label {
+                                text: "📱 Application Information"
+                                textStyle.fontWeight: FontWeight.Bold
+                                textStyle.fontSize: FontSize.Medium
+                                textStyle.color: Color.create(_reddit.accentColor)
+                                bottomMargin: 8.0
+                            }
+
+                            Label {
+                                text: "Architecture: Native C++11 & Qt 4.8 / Cascades\nPlatform: BlackBerry 10 (QNX Neutrino RTOS)\nDisplay: 720x720 AMOLED High-Contrast Engine\nDevice Optimization: BlackBerry Q10 / Q5 / Classic / Passport\nNetwork: Async QNetworkAccessManager with OAuth 2.0 & SSL Fallback"
+                                textStyle.fontSize: FontSize.XXSmall
+                                textStyle.color: Color.create("#BBBBBB")
+                                multiline: true
+                                bottomMargin: 10.0
+                            }
+
+                            Divider {
+                                bottomMargin: 8.0
+                            }
+
+                            Label {
+                                text: "✨ Core Features:"
+                                textStyle.fontWeight: FontWeight.Bold
+                                textStyle.fontSize: FontSize.XSmall
+                                textStyle.color: Color.White
+                                bottomMargin: 4.0
+                            }
+
+                            Label {
+                                text: "• High-speed Reddit feed browsing with Hot, New, Top, and Rising sorting\n• Subreddit Explorer with live community member & active counts\n• Full post view with rich media, video player, and color-coded comments\n• Dedicated Settings panel for themes, filters, and storage management\n• Physical hardware QWERTY keyboard shortcuts\n• Active Frame Cover with real-time stats\n• In-app image disk cache manager & storage cleaner\n• Offline bookmarks and browsing history"
+                                textStyle.fontSize: FontSize.XXSmall
+                                textStyle.color: Color.create("#888888")
+                                multiline: true
                             }
                         }
-                    }
 
-                    // View Mode Switcher
-                    Container {
-                        horizontalAlignment: HorizontalAlignment.Fill
-                        background: Color.create(_reddit.surfaceColor)
-                        topPadding: 12.0
-                        bottomPadding: 12.0
-                        leftPadding: 14.0
-                        rightPadding: 14.0
-                        bottomMargin: 14.0
-
-                        Label {
-                            text: "Feed Layout: " + (_reddit.viewMode === "card" ? "🎴 Card View" : "📋 Compact View")
-                            textStyle.fontWeight: FontWeight.Bold
-                            textStyle.fontSize: FontSize.Medium
-                            textStyle.color: Color.create(_reddit.accentColor)
-                            bottomMargin: 8.0
-                        }
-
-                        Button {
-                            text: "Switch to " + (_reddit.viewMode === "card" ? "Compact View" : "Card View")
+                        // Credits & Copyright
+                        Container {
                             horizontalAlignment: HorizontalAlignment.Fill
-                            onClicked: {
-                                _reddit.toggleViewMode();
+                            background: Color.create(_reddit.surfaceColor)
+                            topPadding: 12.0
+                            bottomPadding: 12.0
+                            leftPadding: 14.0
+                            rightPadding: 14.0
+
+                            Label {
+                                text: "Antigravity Modern BB10 Project"
+                                textStyle.fontSize: FontSize.XSmall
+                                textStyle.fontWeight: FontWeight.Bold
+                                textStyle.color: Color.create(_reddit.accentColor)
+                                horizontalAlignment: HorizontalAlignment.Center
+                                bottomMargin: 2.0
+                            }
+
+                            Label {
+                                text: "Reddit is a registered trademark of Reddit Inc. This open-source client is unaffiliated with Reddit Inc."
+                                textStyle.fontSize: FontSize.XXSmall
+                                textStyle.color: Color.create("#666666")
+                                multiline: true
+                                horizontalAlignment: HorizontalAlignment.Center
                             }
                         }
-                    }
-
-                    Label {
-                        text: "Keyboard Shortcuts (BlackBerry Q10):"
-                        textStyle.fontWeight: FontWeight.Bold
-                        textStyle.fontSize: FontSize.Small
-                        textStyle.color: Color.create(_reddit.accentColor)
-                        bottomMargin: 6.0
-                    }
-
-                    Label {
-                        text: "• J / K : Scroll feed or comments down / up\n• Space / B : Page down / bottom\n• T : Jump to top\n• N / P : Jump next / prev root comment\n• S : Save post | R : Reload | C : Toggle view\n• 1-5 : Switch tabs\n• Video: Space/K (Play/Pause), M (Mute), J/L (Seek)"
-                        textStyle.fontSize: FontSize.XSmall
-                        textStyle.color: Color.create("#AAAAAA")
-                        multiline: true
-                        bottomMargin: 14.0
                     }
                 }
             }
@@ -3394,6 +2984,14 @@ TabbedPane {
     }
 
     attachedObjects: [
+        ComponentDefinition {
+            id: settingsPageDef
+            source: "SettingsPage.qml"
+        },
+        ComponentDefinition {
+            id: postDetailComponent
+            source: "PostDetailPage.qml"
+        },
         ComponentDefinition {
             id: userProfileComponent
             source: "UserProfilePage.qml"
@@ -3471,6 +3069,10 @@ TabbedPane {
                     }
                 ]
             }
+        },
+        ComponentDefinition {
+            id: oauthLoginPageDef
+            source: "OAuthLoginPage.qml"
         },
         SceneCover {
             id: activeCover

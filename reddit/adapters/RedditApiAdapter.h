@@ -2,13 +2,12 @@
 #define REDDITAPIADAPTER_H
 
 #include "IRedditApiAdapter.h"
+#include "NetworkManager.h"
 #include "NetworkError.h"
 #include <QPointer>
 #include <QNetworkReply>
 
 namespace Reddit {
-
-class NetworkManager;
 
 class RedditApiAdapter : public IRedditApiAdapter
 {
@@ -38,6 +37,16 @@ public:
     virtual void search(const QString &query);
     virtual void search(const QString &query, const QString &after, int limit = 25);
     virtual void search(const QString &query, const QString &subreddit, const QString &sort, const QString &timeFilter, const QString &after = QString(), int limit = 25);
+
+    virtual void loadMe();
+    virtual void loadMySubscribedSubreddits(int limit = 100);
+
+    virtual void loadNotifications(const QString &filter = "inbox", const QString &after = QString(), int limit = 25);
+    virtual void markMessageRead(const QString &id);
+    virtual void markAllMessagesRead();
+    virtual void loadChatMessages(const QString &after = QString(), int limit = 25);
+    virtual void sendChatMessage(const QString &to, const QString &subject, const QString &text);
+    virtual NetworkManager *network() const;
 
 public slots:
     void onNetworkRequestCompleted(QNetworkReply *reply);

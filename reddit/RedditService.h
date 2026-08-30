@@ -13,6 +13,9 @@
 
 namespace Reddit {
 
+class NetworkManager;
+class HttpClient;
+
 class RedditService : public QObject
 {
     Q_OBJECT
@@ -42,6 +45,13 @@ public:
     void search(const QString &query);
     void search(const QString &query, const QString &after, int limit = 25);
     void search(const QString &query, const QString &subreddit, const QString &sort, const QString &timeFilter, const QString &after = QString(), int limit = 25);
+    void loadMe();
+    void loadMySubscribedSubreddits(int limit = 100);
+    void loadNotifications(const QString &filter = "inbox", const QString &after = QString(), int limit = 25);
+    void markMessageRead(const QString &id);
+    void markAllMessagesRead();
+    void loadChatMessages(const QString &after = QString(), int limit = 25);
+    void sendChatMessage(const QString &to, const QString &subject, const QString &text);
     void vote(const QString &id, int direction);
     void savePost(const QString &id);
     void unsavePost(const QString &id);
@@ -53,6 +63,9 @@ public:
     // Accessor
     RedditAuthSession *authSession() const;
     bool isLoggedIn() const;
+    IRedditApiAdapter *adapter() const { return m_adapter; }
+    NetworkManager *network() const;
+    HttpClient *httpClient() const;
 
 signals:
     void homeLoaded(Reddit::RedditListing *listing);
@@ -64,6 +77,11 @@ signals:
     void commentsLoaded(Reddit::RedditListing *listing);
     void searchResults(Reddit::RedditListing *listing);
     void searchLoaded(Reddit::RedditListing *listing);
+    void meLoaded(const QVariantMap &meData);
+    void mySubredditsLoaded(Reddit::RedditListing *listing);
+    void notificationsLoaded(Reddit::RedditListing *listing);
+    void chatMessagesLoaded(Reddit::RedditListing *listing);
+    void messageSent(bool success, const QString &status);
     void authenticationRequired();
     void loginSuccessful();
     void loginFailed(QString error);
@@ -79,6 +97,11 @@ private slots:
     void onPostLoaded(Reddit::RedditPost *post);
     void onCommentsLoaded(Reddit::RedditListing *listing);
     void onSearchLoaded(Reddit::RedditListing *listing);
+    void onMeLoaded(const QVariantMap &meData);
+    void onMySubredditsLoaded(Reddit::RedditListing *listing);
+    void onNotificationsLoaded(Reddit::RedditListing *listing);
+    void onChatMessagesLoaded(Reddit::RedditListing *listing);
+    void onMessageSent(bool success, const QString &status);
     void onErrorOccurred(const QString &error);
     void onAuthenticationRequired();
 

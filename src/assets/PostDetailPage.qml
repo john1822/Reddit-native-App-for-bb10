@@ -6,12 +6,40 @@ Page {
     property int currentCommentIndex: -1
     actionBarAutoHideBehavior: ActionBarAutoHideBehavior.HideOnScroll
 
+    function getActiveNavPane() {
+        if (typeof postDetailPage !== "undefined" && postDetailPage.navigationPane) return postDetailPage.navigationPane;
+        if (typeof postDetailPage !== "undefined" && postDetailPage.pane) return postDetailPage.pane;
+        if (typeof rootTabbedPane !== "undefined") {
+            if (rootTabbedPane.activeTab === feedsTab && typeof feedNavPane !== "undefined") return feedNavPane;
+            if (rootTabbedPane.activeTab === subredditsTab && typeof subNavPane !== "undefined") return subNavPane;
+            if (typeof notificationsTab !== "undefined" && rootTabbedPane.activeTab === notificationsTab && typeof notifNavPane !== "undefined") return notifNavPane;
+            if (typeof chatTab !== "undefined" && rootTabbedPane.activeTab === chatTab && typeof chatNavPane !== "undefined") return chatNavPane;
+            if (rootTabbedPane.activeTab === searchTab && typeof searchNavPane !== "undefined") return searchNavPane;
+            if (rootTabbedPane.activeTab === savedTab && typeof savedNavPane !== "undefined") return savedNavPane;
+            if (typeof settingsTab !== "undefined" && rootTabbedPane.activeTab === settingsTab && typeof settingsNavPane !== "undefined") return settingsNavPane;
+            if (typeof aboutTab !== "undefined" && rootTabbedPane.activeTab === aboutTab && typeof aboutNavPane !== "undefined") return aboutNavPane;
+        }
+        if (typeof feedNavPane !== "undefined") return feedNavPane;
+        return null;
+    }
+
     function pushPage(newPage) {
         if (!newPage) return;
-        if (postDetailPage.parent && typeof postDetailPage.parent.push === "function") {
+        var nav = getActiveNavPane();
+        if (nav && typeof nav.push === "function") {
+            nav.push(newPage);
+        } else if (postDetailPage.parent && typeof postDetailPage.parent.push === "function") {
             postDetailPage.parent.push(newPage);
-        } else if (postDetailPage.pane && typeof postDetailPage.pane.push === "function") {
-            postDetailPage.pane.push(newPage);
+        }
+    }
+
+    function openSubreddit(subName) {
+        if (!subName || subName.length === 0) return;
+        var clean = subName.trim();
+        if (clean.indexOf("r/") === 0) clean = clean.substring(2);
+        _reddit.loadSubreddit(clean);
+        if (typeof rootTabbedPane !== "undefined" && typeof subredditsTab !== "undefined") {
+            rootTabbedPane.activeTab = subredditsTab;
         }
     }
 
@@ -41,15 +69,23 @@ Page {
 
     function openUserProfile(username) {
         if (!username || username.length === 0) return;
-        _reddit.loadUserProfile(username);
-        var userPage = userProfileComponent.createObject();
-        pushPage(userPage);
+        var clean = username.trim();
+        if (clean.indexOf("u/") === 0) clean = clean.substring(2);
+        _reddit.loadUserProfile(clean);
+        if (typeof userProfileComponent !== "undefined" && userProfileComponent) {
+            var userPage = userProfileComponent.createObject();
+            if (userPage) {
+                pushPage(userPage);
+            }
+        }
     }
 
     // Q10 / Classic / Passport Hardware Keyboard Navigation for Post Details & Comments
     keyListeners: [
         KeyListener {
             onKeyPressed: {
+                if (_reddit.isInputFocused) return;
+
                 var k = event.key;
                 if (k == 116 || k == 84) { // 't' or 'T' -> Top of Post
                     detailListView.scrollToPosition(ScrollPosition.Beginning, ScrollAnimation.Smooth);
@@ -217,6 +253,18 @@ Page {
             property string themeBackground: _reddit.backgroundColor
             property string themeSurface: _reddit.surfaceColor
             property string themeCardBackground: _reddit.cardBackgroundColor
+            property bool isLoading: _reddit.isLoading
+            property string currentCommentSort: _reddit.commentSort
+            property int commentCount: _reddit.commentsModel.size()
+            function loadCommentsWithSort(sort) {
+                _reddit.loadCommentsWithSort(sort);
+            }
+            function togglePostSpoiler() {
+                _reddit.togglePostSpoiler();
+            }
+            function openBrowser(url) {
+                _reddit.openBrowser(url);
+            }
             dataModel: _reddit.commentsModel
             horizontalAlignment: HorizontalAlignment.Fill
             verticalAlignment: VerticalAlignment.Fill
@@ -264,6 +312,13 @@ Page {
                                 textStyle.fontWeight: FontWeight.Bold
                                 textStyle.fontSize: FontSize.Small
                                 textStyle.color: Color.create(postItemRoot.ListItem.view.themeAccent)
+                                gestureHandlers: [
+                                    TapHandler {
+                                        onTapped: {
+                                            postDetailPage.openSubreddit(ListItemData.subreddit);
+                                        }
+                                    }
+                                ]
                             }
 
                             Label {
@@ -435,10 +490,10 @@ Page {
                         }
 
                         // ==========================================
-                        // GALLERY CAROUSEL (FOR MULTI-IMAGE POSTS)
+                        // GALLERY CAROUSEL (FOR MULTI-IMAGE POSTS > 1)
                         // ==========================================
                         Container {
-                            visible: (ListItemData.isGallery === true && ListItemData.galleryImages && ListItemData.galleryImages.length > 0)
+                            visible: (ListItemData.isGallery === true && ListItemData.galleryImages && ListItemData.galleryImages.length > 1)
                             horizontalAlignment: HorizontalAlignment.Center
                             bottomMargin: 12.0
 
@@ -521,10 +576,10 @@ Page {
                         }
 
                         // ==========================================
-                        // SINGLE IMAGE / VIDEO PREVIEW (NON-GALLERY)
+                        // SINGLE IMAGE / VIDEO PREVIEW (NON-GALLERY OR SINGLE IMAGE)
                         // ==========================================
                         Container {
-                            visible: (ListItemData.isGallery !== true && (ListItemData.isImagePost === true || ListItemData.isVideoPost === true))
+                            visible: (!ListItemData.galleryImages || ListItemData.galleryImages.length <= 1) && (ListItemData.isImagePost === true || ListItemData.isVideoPost === true || (ListItemData.previewImage && ListItemData.previewImage.length > 0) || (ListItemData.url && (ListItemData.url.indexOf("i.redd.it") !== -1 || ListItemData.url.indexOf("imgur.com") !== -1 || ListItemData.url.indexOf(".jpg") !== -1 || ListItemData.url.indexOf(".png") !== -1 || ListItemData.url.indexOf(".webp") !== -1 || ListItemData.url.indexOf(".gif") !== -1)))
                             horizontalAlignment: HorizontalAlignment.Center
                             bottomMargin: 12.0
 
@@ -534,7 +589,7 @@ Page {
 
                                 WebImageView {
                                     id: postPreviewImage
-                                    url: ListItemData.previewImage ? ListItemData.previewImage : (ListItemData.thumbnail ? ListItemData.thumbnail : "")
+                                    url: (ListItemData.galleryImages && ListItemData.galleryImages.length > 0) ? ListItemData.galleryImages[0] : (ListItemData.previewImage ? ListItemData.previewImage : ((ListItemData.url && ListItemData.url.indexOf("http") === 0 && ListItemData.url.indexOf("reddit.com/r/") === -1) ? ListItemData.url : (ListItemData.thumbnail ? ListItemData.thumbnail : "")))
                                     preferredHeight: 380.0
                                     scalingMethod: ScalingMethod.AspectFit
                                     horizontalAlignment: HorizontalAlignment.Center
@@ -557,6 +612,18 @@ Page {
                                         }
                                     ]
                                 }
+
+                                gestureHandlers: [
+                                    TapHandler {
+                                        onTapped: {
+                                            if (ListItemData.isVideoPost === true) {
+                                                postDetailPage.openVideoPlayer();
+                                            } else {
+                                                postDetailPage.openImageViewer(0);
+                                            }
+                                        }
+                                    }
+                                ]
                             }
 
                             // Action Buttons Row (Play Video / View Image)
@@ -600,7 +667,7 @@ Page {
                                 text: "⚠️ Content Hidden (Spoiler / NSFW) - Tap to Reveal"
                                 horizontalAlignment: HorizontalAlignment.Fill
                                 onClicked: {
-                                    _reddit.togglePostSpoiler();
+                                    postItemRoot.ListItem.view.togglePostSpoiler();
                                 }
                             }
                         }
@@ -623,7 +690,7 @@ Page {
                             text: "Open Article / Media Link"
                             horizontalAlignment: HorizontalAlignment.Fill
                             onClicked: {
-                                _reddit.openBrowser(ListItemData.url);
+                                postItemRoot.ListItem.view.openBrowser(ListItemData.url);
                             }
                             bottomMargin: 10.0
                         }
@@ -654,8 +721,8 @@ Page {
                                 }
 
                                 ActivityIndicator {
-                                    visible: _reddit.isLoading
-                                    running: _reddit.isLoading
+                                    visible: postItemRoot.ListItem.view.isLoading
+                                    running: postItemRoot.ListItem.view.isLoading
                                     preferredWidth: 28.0
                                     preferredHeight: 28.0
                                     verticalAlignment: VerticalAlignment.Center
@@ -663,9 +730,19 @@ Page {
                                 }
 
                                 Label {
-                                    visible: _reddit.isLoading
+                                    visible: postItemRoot.ListItem.view.isLoading
                                     text: "Loading comments..."
                                     textStyle.fontSize: FontSize.XSmall
+                                    textStyle.color: Color.create("#777777")
+                                    verticalAlignment: VerticalAlignment.Center
+                                    leftMargin: 8.0
+                                }
+
+                                Label {
+                                    visible: !postItemRoot.ListItem.view.isLoading && postItemRoot.ListItem.view.commentCount <= 1
+                                    text: "No comments yet"
+                                    textStyle.fontSize: FontSize.XSmall
+                                    textStyle.fontStyle: FontStyle.Italic
                                     textStyle.color: Color.create("#777777")
                                     verticalAlignment: VerticalAlignment.Center
                                     leftMargin: 8.0
@@ -688,7 +765,7 @@ Page {
 
                                     // Best
                                     Container {
-                                        background: (_reddit.commentSort === "confidence" || _reddit.commentSort === "best") ? Color.create(postItemRoot.ListItem.view.themeAccent) : Color.create(postItemRoot.ListItem.view.themeCardBackground)
+                                        background: (postItemRoot.ListItem.view.currentCommentSort === "confidence" || postItemRoot.ListItem.view.currentCommentSort === "best") ? Color.create(postItemRoot.ListItem.view.themeAccent) : Color.create(postItemRoot.ListItem.view.themeCardBackground)
                                         leftPadding: 8.0
                                         rightPadding: 8.0
                                         topPadding: 4.0
@@ -698,14 +775,14 @@ Page {
                                             text: "🌟 Best"
                                             textStyle.fontSize: FontSize.XSmall
                                             textStyle.fontWeight: FontWeight.Bold
-                                            textStyle.color: (_reddit.commentSort === "confidence" || _reddit.commentSort === "best") ? Color.White : Color.create("#D7DADC")
+                                            textStyle.color: (postItemRoot.ListItem.view.currentCommentSort === "confidence" || postItemRoot.ListItem.view.currentCommentSort === "best") ? Color.White : Color.create("#D7DADC")
                                         }
-                                        gestureHandlers: [ TapHandler { onTapped: { _reddit.loadCommentsWithSort("confidence"); } } ]
+                                        gestureHandlers: [ TapHandler { onTapped: { postItemRoot.ListItem.view.loadCommentsWithSort("confidence"); } } ]
                                     }
 
                                     // Top
                                     Container {
-                                        background: (_reddit.commentSort === "top") ? Color.create(postItemRoot.ListItem.view.themeAccent) : Color.create(postItemRoot.ListItem.view.themeCardBackground)
+                                        background: (postItemRoot.ListItem.view.currentCommentSort === "top") ? Color.create(postItemRoot.ListItem.view.themeAccent) : Color.create(postItemRoot.ListItem.view.themeCardBackground)
                                         leftPadding: 8.0
                                         rightPadding: 8.0
                                         topPadding: 4.0
@@ -715,14 +792,14 @@ Page {
                                             text: "🔥 Top"
                                             textStyle.fontSize: FontSize.XSmall
                                             textStyle.fontWeight: FontWeight.Bold
-                                            textStyle.color: (_reddit.commentSort === "top") ? Color.White : Color.create("#D7DADC")
+                                            textStyle.color: (postItemRoot.ListItem.view.currentCommentSort === "top") ? Color.White : Color.create("#D7DADC")
                                         }
-                                        gestureHandlers: [ TapHandler { onTapped: { _reddit.loadCommentsWithSort("top"); } } ]
+                                        gestureHandlers: [ TapHandler { onTapped: { postItemRoot.ListItem.view.loadCommentsWithSort("top"); } } ]
                                     }
 
                                     // New
                                     Container {
-                                        background: (_reddit.commentSort === "new") ? Color.create(postItemRoot.ListItem.view.themeAccent) : Color.create(postItemRoot.ListItem.view.themeCardBackground)
+                                        background: (postItemRoot.ListItem.view.currentCommentSort === "new") ? Color.create(postItemRoot.ListItem.view.themeAccent) : Color.create(postItemRoot.ListItem.view.themeCardBackground)
                                         leftPadding: 8.0
                                         rightPadding: 8.0
                                         topPadding: 4.0
@@ -732,14 +809,14 @@ Page {
                                             text: "✨ New"
                                             textStyle.fontSize: FontSize.XSmall
                                             textStyle.fontWeight: FontWeight.Bold
-                                            textStyle.color: (_reddit.commentSort === "new") ? Color.White : Color.create("#D7DADC")
+                                            textStyle.color: (postItemRoot.ListItem.view.currentCommentSort === "new") ? Color.White : Color.create("#D7DADC")
                                         }
-                                        gestureHandlers: [ TapHandler { onTapped: { _reddit.loadCommentsWithSort("new"); } } ]
+                                        gestureHandlers: [ TapHandler { onTapped: { postItemRoot.ListItem.view.loadCommentsWithSort("new"); } } ]
                                     }
 
                                     // Controversial
                                     Container {
-                                        background: (_reddit.commentSort === "controversial") ? Color.create(postItemRoot.ListItem.view.themeAccent) : Color.create(postItemRoot.ListItem.view.themeCardBackground)
+                                        background: (postItemRoot.ListItem.view.currentCommentSort === "controversial") ? Color.create(postItemRoot.ListItem.view.themeAccent) : Color.create(postItemRoot.ListItem.view.themeCardBackground)
                                         leftPadding: 8.0
                                         rightPadding: 8.0
                                         topPadding: 4.0
@@ -749,14 +826,14 @@ Page {
                                             text: "⚡ Controversial"
                                             textStyle.fontSize: FontSize.XSmall
                                             textStyle.fontWeight: FontWeight.Bold
-                                            textStyle.color: (_reddit.commentSort === "controversial") ? Color.White : Color.create("#D7DADC")
+                                            textStyle.color: (postItemRoot.ListItem.view.currentCommentSort === "controversial") ? Color.White : Color.create("#D7DADC")
                                         }
-                                        gestureHandlers: [ TapHandler { onTapped: { _reddit.loadCommentsWithSort("controversial"); } } ]
+                                        gestureHandlers: [ TapHandler { onTapped: { postItemRoot.ListItem.view.loadCommentsWithSort("controversial"); } } ]
                                     }
 
                                     // Q&A
                                     Container {
-                                        background: (_reddit.commentSort === "qa") ? Color.create(postItemRoot.ListItem.view.themeAccent) : Color.create(postItemRoot.ListItem.view.themeCardBackground)
+                                        background: (postItemRoot.ListItem.view.currentCommentSort === "qa") ? Color.create(postItemRoot.ListItem.view.themeAccent) : Color.create(postItemRoot.ListItem.view.themeCardBackground)
                                         leftPadding: 8.0
                                         rightPadding: 8.0
                                         topPadding: 4.0
@@ -766,14 +843,14 @@ Page {
                                             text: "❓ Q&A"
                                             textStyle.fontSize: FontSize.XSmall
                                             textStyle.fontWeight: FontWeight.Bold
-                                            textStyle.color: (_reddit.commentSort === "qa") ? Color.White : Color.create("#D7DADC")
+                                            textStyle.color: (postItemRoot.ListItem.view.currentCommentSort === "qa") ? Color.White : Color.create("#D7DADC")
                                         }
-                                        gestureHandlers: [ TapHandler { onTapped: { _reddit.loadCommentsWithSort("qa"); } } ]
+                                        gestureHandlers: [ TapHandler { onTapped: { postItemRoot.ListItem.view.loadCommentsWithSort("qa"); } } ]
                                     }
 
                                     // Old
                                     Container {
-                                        background: (_reddit.commentSort === "old") ? Color.create(postItemRoot.ListItem.view.themeAccent) : Color.create(postItemRoot.ListItem.view.themeCardBackground)
+                                        background: (postItemRoot.ListItem.view.currentCommentSort === "old") ? Color.create(postItemRoot.ListItem.view.themeAccent) : Color.create(postItemRoot.ListItem.view.themeCardBackground)
                                         leftPadding: 8.0
                                         rightPadding: 8.0
                                         topPadding: 4.0
@@ -782,9 +859,9 @@ Page {
                                             text: "⏳ Old"
                                             textStyle.fontSize: FontSize.XSmall
                                             textStyle.fontWeight: FontWeight.Bold
-                                            textStyle.color: (_reddit.commentSort === "old") ? Color.White : Color.create("#D7DADC")
+                                            textStyle.color: (postItemRoot.ListItem.view.currentCommentSort === "old") ? Color.White : Color.create("#D7DADC")
                                         }
-                                        gestureHandlers: [ TapHandler { onTapped: { _reddit.loadCommentsWithSort("old"); } } ]
+                                        gestureHandlers: [ TapHandler { onTapped: { postItemRoot.ListItem.view.loadCommentsWithSort("old"); } } ]
                                     }
                                 }
                             }

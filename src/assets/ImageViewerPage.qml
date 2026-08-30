@@ -23,6 +23,8 @@ Page {
     keyListeners: [
         KeyListener {
             onKeyPressed: {
+                if (_reddit.isInputFocused) return;
+
                 var k = event.key;
                 if (k == 110 || k == 78 || k == 108 || k == 76 || k == 93) { // 'n', 'N', 'l', 'L', ']' -> Next Image
                     nextImage();

@@ -36,6 +36,8 @@ Page {
     keyListeners: [
         KeyListener {
             onKeyPressed: {
+                if (_reddit.isInputFocused) return;
+
                 if (event.key == 32 || event.key == 107 || event.key == 75) { // Space or 'K' -> Play/Pause
                     togglePlayPause();
                 } else if (event.key == 109 || event.key == 77) { // 'M' -> Mute/Unmute

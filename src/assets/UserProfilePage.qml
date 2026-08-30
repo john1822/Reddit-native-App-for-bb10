@@ -7,6 +7,8 @@ Page {
     keyListeners: [
         KeyListener {
             onKeyPressed: {
+                if (_reddit.isInputFocused) return;
+
                 var k = event.key;
                 if (k == 116 || k == 84) { // 't' or 'T' -> Top
                     userPostsListView.scrollToPosition(ScrollPosition.Beginning, ScrollAnimation.Smooth);
@@ -70,12 +72,20 @@ Page {
                 var item = dataModel.data(indexPath);
                 _reddit.setActivePostFromMap(item);
                 var postPage = userPostDetailComponent.createObject();
-                var parentNav = userProfilePage.parent;
-                while (parentNav && !parentNav.push) {
-                    parentNav = parentNav.parent;
-                }
-                if (parentNav && parentNav.push) {
-                    parentNav.push(postPage);
+                if (postPage) {
+                    if (userProfilePage.navigationPane) {
+                        userProfilePage.navigationPane.push(postPage);
+                    } else if (userProfilePage.pane) {
+                        userProfilePage.pane.push(postPage);
+                    } else {
+                        var parentNav = userProfilePage.parent;
+                        while (parentNav && !parentNav.push) {
+                            parentNav = parentNav.parent;
+                        }
+                        if (parentNav && parentNav.push) {
+                            parentNav.push(postPage);
+                        }
+                    }
                 }
             }
 

@@ -69,10 +69,37 @@ class RedditController : public QObject
     Q_PROPERTY(QString backgroundColor READ backgroundColor NOTIFY themeChanged)
     Q_PROPERTY(QString surfaceColor READ surfaceColor NOTIFY themeChanged)
     Q_PROPERTY(QString cardBackgroundColor READ cardBackgroundColor NOTIFY themeChanged)
+    Q_PROPERTY(bool isInputFocused READ isInputFocused WRITE setInputFocused NOTIFY inputFocusedChanged)
+
+    // Feature 11: Reddit OAuth 2.0 User Authentication
+    Q_PROPERTY(bool isLoggedIn READ isLoggedIn NOTIFY loggedInChanged)
+    Q_PROPERTY(QString loggedInUsername READ loggedInUsername NOTIFY loggedInChanged)
+    Q_PROPERTY(QVariantMap loggedInUser READ loggedInUser NOTIFY loggedInChanged)
+    Q_PROPERTY(bb::cascades::ArrayDataModel* mySubredditsModel READ mySubredditsModel CONSTANT)
+    Q_PROPERTY(QString customClientId READ customClientId WRITE setCustomClientId NOTIFY customClientIdChanged)
+
+    // Real-Time Notifications & Live Chat Hubs
+    Q_PROPERTY(bb::cascades::ArrayDataModel* notificationsModel READ notificationsModel CONSTANT)
+    Q_PROPERTY(bb::cascades::ArrayDataModel* chatMessagesModel READ chatMessagesModel CONSTANT)
+    Q_PROPERTY(int unreadNotificationsCount READ unreadNotificationsCount NOTIFY notificationsChanged)
+    Q_PROPERTY(QString currentNotificationFilter READ currentNotificationFilter NOTIFY notificationFilterChanged)
+    Q_PROPERTY(bool isSendingChatMessage READ isSendingChatMessage NOTIFY sendingChatMessageChanged)
 
 public:
     explicit RedditController(RedditService *service, PlatformIntegration *platform, QObject *parent = 0);
     virtual ~RedditController();
+
+    bool isLoggedIn() const { return m_isLoggedIn; }
+    QString loggedInUsername() const { return m_loggedInUsername; }
+    QVariantMap loggedInUser() const { return m_loggedInUser; }
+    bb::cascades::ArrayDataModel *mySubredditsModel() const { return m_mySubredditsModel; }
+    bb::cascades::ArrayDataModel *notificationsModel() const { return m_notificationsModel; }
+    bb::cascades::ArrayDataModel *chatMessagesModel() const { return m_chatMessagesModel; }
+    int unreadNotificationsCount() const { return m_unreadNotificationsCount; }
+    QString currentNotificationFilter() const { return m_currentNotificationFilter; }
+    bool isSendingChatMessage() const { return m_isSendingChatMessage; }
+    QString customClientId() const { return m_customClientId; }
+    void setCustomClientId(const QString &clientId);
 
     bb::cascades::ArrayDataModel *feedModel() const { return m_feedModel; }
     bb::cascades::ArrayDataModel *subredditModel() const { return m_subredditModel; }
@@ -95,6 +122,8 @@ public:
     QString backgroundColor() const { return (m_themeMode == "slate") ? "#121214" : "#000000"; }
     QString surfaceColor() const { return (m_themeMode == "slate") ? "#1E1E22" : "#111111"; }
     QString cardBackgroundColor() const { return (m_themeMode == "slate") ? "#25252A" : "#18181A"; }
+    bool isInputFocused() const { return m_isInputFocused; }
+    Q_INVOKABLE void setInputFocused(bool focused);
 
     bool isLoading() const { return m_isLoading; }
     bool isLoadingMore() const { return m_isLoadingMore; }
@@ -191,6 +220,27 @@ public:
     Q_INVOKABLE void setThemeMode(const QString &mode);
     Q_INVOKABLE void resetTheme();
 
+    // Feature 11: Reddit OAuth 2.0 User Authentication
+    Q_INVOKABLE QString getOAuthAuthorizationUrl(const QString &customClientId = "") const;
+    Q_INVOKABLE void exchangeOAuthCode(const QString &code, const QString &customClientId = "", const QString &redirectUri = "", const QString &clientSecret = "");
+    Q_INVOKABLE void loginWithPassword(const QString &username, const QString &password, const QString &customClientId = "", const QString &customClientSecret = "");
+    Q_INVOKABLE void loginWithDirectToken(const QString &accessToken, const QString &refreshToken = "", const QString &username = "");
+    Q_INVOKABLE void logout();
+    Q_INVOKABLE void loadMyAccount();
+    Q_INVOKABLE void loadMySubreddits();
+    Q_INVOKABLE void refreshSession();
+
+    // Real-Time Notifications Hub
+    Q_INVOKABLE void loadNotifications(const QString &filter = "inbox");
+    Q_INVOKABLE void markNotificationRead(const QString &id);
+    Q_INVOKABLE void markAllNotificationsRead();
+
+    // Live Chat & Direct Messages Hub
+    Q_INVOKABLE void loadChatMessages();
+    Q_INVOKABLE void sendChatMessage(const QString &to, const QString &subject, const QString &text);
+    Q_INVOKABLE void startChatPoll();
+    Q_INVOKABLE void stopChatPoll();
+
 signals:
     void loadingChanged(bool loading);
     void loadingMoreChanged(bool loadingMore);
@@ -214,6 +264,16 @@ signals:
     void savedPostsChanged();
     void coverDataChanged();
     void subredditAboutChanged();
+    void loggedInChanged();
+    void customClientIdChanged();
+    void inputFocusedChanged();
+    void oauthLoginSucceeded(const QString &username);
+    void oauthLoginFailed(const QString &error);
+    void notificationsChanged();
+    void notificationFilterChanged();
+    void chatMessagesChanged();
+    void sendingChatMessageChanged();
+    void chatMessageSent(bool success, const QString &status);
 
 public slots:
     void onHomeLoaded(Reddit::RedditListing *listing);
@@ -224,6 +284,16 @@ public slots:
     void onPostLoaded(Reddit::RedditPost *post);
     void onCommentsLoaded(Reddit::RedditListing *listing);
     void onSearchResults(Reddit::RedditListing *listing);
+    void onMeLoaded(const QVariantMap &meData);
+    void onMySubredditsLoaded(Reddit::RedditListing *listing);
+    void onNotificationsLoaded(Reddit::RedditListing *listing);
+    void onChatMessagesLoaded(Reddit::RedditListing *listing);
+    void onChatMessageSent(bool success, const QString &status);
+    void onNotificationPollTimeout();
+    void onChatPollTimeout();
+    void onUserTokenAcquired(const QString &accessToken, const QString &refreshToken, int expiresIn, const QString &scope);
+    void onUserTokenFailed(const QString &error);
+    void onUserTokenRefreshed(const QString &accessToken, int expiresIn);
     void onError(const QString &error);
 
 private:
@@ -237,6 +307,8 @@ private:
     void addSubredditToHistory(const QString &subreddit);
     void saveHistoryToDisk();
     void loadHistory();
+    void loadSessionFromDisk();
+    void saveSessionToDisk();
     bool isPostBlocked(Reddit::RedditPost *post) const;
     bool isPostMapBlocked(const QVariantMap &post) const;
     void reapplyContentFilters();
@@ -255,6 +327,19 @@ private:
     bb::cascades::ArrayDataModel *m_savedPostsModel;
     bb::cascades::ArrayDataModel *m_userPostsModel;
     bb::cascades::ArrayDataModel *m_recentPostsModel;
+    bb::cascades::ArrayDataModel *m_mySubredditsModel;
+    bb::cascades::ArrayDataModel *m_notificationsModel;
+    bb::cascades::ArrayDataModel *m_chatMessagesModel;
+
+    bool m_isLoggedIn;
+    QString m_loggedInUsername;
+    QVariantMap m_loggedInUser;
+    QString m_customClientId;
+    int m_unreadNotificationsCount;
+    QString m_currentNotificationFilter;
+    bool m_isSendingChatMessage;
+    QTimer *m_notificationPollTimer;
+    QTimer *m_chatPollTimer;
 
     bool m_isLoading;
     bool m_isLoadingMore;
@@ -295,6 +380,7 @@ private:
     QString m_coverSubreddit;
     QString m_coverScore;
     QString m_coverComments;
+    bool m_isInputFocused;
 };
 
 } // namespace Reddit

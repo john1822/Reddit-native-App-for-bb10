@@ -3,12 +3,18 @@
 #include "RedditComment.h"
 #include "RedditListing.h"
 #include "RedditUser.h"
+#include "RedditSubreddit.h"
 #include "Encoding.h"
+#include "HttpClient.h"
+#include <QUrl>
 #include <QDateTime>
 #include <QSettings>
+#include <QTimer>
 #include <QDebug>
 
 using namespace Reddit;
+
+static const char* REDDIT_DEFAULT_CLIENT_ID = "ohXpoqrZYub1kg";
 
 RedditController::RedditController(RedditService *service, PlatformIntegration *platform, QObject *parent)
     : QObject(parent)
@@ -21,6 +27,17 @@ RedditController::RedditController(RedditService *service, PlatformIntegration *
     , m_savedPostsModel(new bb::cascades::ArrayDataModel(this))
     , m_userPostsModel(new bb::cascades::ArrayDataModel(this))
     , m_recentPostsModel(new bb::cascades::ArrayDataModel(this))
+    , m_mySubredditsModel(new bb::cascades::ArrayDataModel(this))
+    , m_notificationsModel(new bb::cascades::ArrayDataModel(this))
+    , m_chatMessagesModel(new bb::cascades::ArrayDataModel(this))
+    , m_isLoggedIn(false)
+    , m_loggedInUsername("")
+    , m_customClientId("")
+    , m_unreadNotificationsCount(0)
+    , m_currentNotificationFilter("inbox")
+    , m_isSendingChatMessage(false)
+    , m_notificationPollTimer(new QTimer(this))
+    , m_chatPollTimer(new QTimer(this))
     , m_isLoading(false)
     , m_isLoadingMore(false)
     , m_statusMessage("")
@@ -45,8 +62,9 @@ RedditController::RedditController(RedditService *service, PlatformIntegration *
     , m_searchAfterToken("")
     , m_coverTitle("Reddit for BlackBerry 10")
     , m_coverSubreddit("r/gadgets")
-    , m_coverScore("0")
-    , m_coverComments("0")
+    , m_coverScore("")
+    , m_coverComments("")
+    , m_isInputFocused(false)
 {
     if (m_service) {
         connect(m_service, SIGNAL(homeLoaded(Reddit::RedditListing*)), this, SLOT(onHomeLoaded(Reddit::RedditListing*)));
@@ -57,14 +75,37 @@ RedditController::RedditController(RedditService *service, PlatformIntegration *
         connect(m_service, SIGNAL(postLoaded(Reddit::RedditPost*)), this, SLOT(onPostLoaded(Reddit::RedditPost*)));
         connect(m_service, SIGNAL(commentsLoaded(Reddit::RedditListing*)), this, SLOT(onCommentsLoaded(Reddit::RedditListing*)));
         connect(m_service, SIGNAL(searchLoaded(Reddit::RedditListing*)), this, SLOT(onSearchResults(Reddit::RedditListing*)));
+        connect(m_service, SIGNAL(meLoaded(QVariantMap)), this, SLOT(onMeLoaded(QVariantMap)));
+        connect(m_service, SIGNAL(mySubredditsLoaded(Reddit::RedditListing*)), this, SLOT(onMySubredditsLoaded(Reddit::RedditListing*)));
+        connect(m_service, SIGNAL(notificationsLoaded(Reddit::RedditListing*)), this, SLOT(onNotificationsLoaded(Reddit::RedditListing*)));
+        connect(m_service, SIGNAL(chatMessagesLoaded(Reddit::RedditListing*)), this, SLOT(onChatMessagesLoaded(Reddit::RedditListing*)));
+        connect(m_service, SIGNAL(messageSent(bool,QString)), this, SLOT(onChatMessageSent(bool,QString)));
         connect(m_service, SIGNAL(error(QString)), this, SLOT(onError(QString)));
+
+        if (m_service->httpClient()) {
+            connect(m_service->httpClient(), SIGNAL(userTokenAcquired(QString,QString,int,QString)),
+                    this, SLOT(onUserTokenAcquired(QString,QString,int,QString)));
+            connect(m_service->httpClient(), SIGNAL(userTokenFailed(QString)),
+                    this, SLOT(onUserTokenFailed(QString)));
+            connect(m_service->httpClient(), SIGNAL(userTokenRefreshed(QString,int)),
+                    this, SLOT(onUserTokenRefreshed(QString,int)));
+        }
     }
+
+    connect(m_notificationPollTimer, SIGNAL(timeout()), this, SLOT(onNotificationPollTimeout()));
+    m_notificationPollTimer->setInterval(45000);
+    m_notificationPollTimer->start();
+
+    connect(m_chatPollTimer, SIGNAL(timeout()), this, SLOT(onChatPollTimeout()));
+    m_chatPollTimer->setInterval(6000);
 
     QSettings settings("BB10Dev", "BB10RedditClient");
     m_viewMode = settings.value("view_mode", "card").toString();
     m_dataSaver = settings.value("data_saver", false).toBool();
+    m_customClientId = settings.value("custom_client_id", "").toString();
 
     loadThemeSettings();
+    loadSessionFromDisk();
     loadSavedPosts();
     loadHistory();
     loadFilterSettings();
@@ -73,6 +114,14 @@ RedditController::RedditController(RedditService *service, PlatformIntegration *
 
 RedditController::~RedditController()
 {
+}
+
+void RedditController::setInputFocused(bool focused)
+{
+    if (m_isInputFocused != focused) {
+        m_isInputFocused = focused;
+        emit inputFocusedChanged();
+    }
 }
 
 void RedditController::setLoading(bool loading, const QString &status)
@@ -980,7 +1029,9 @@ QVariantMap RedditController::postToMap(RedditPost *post)
     map["previewImage"] = post->previewImage();
     map["hasThumbnail"] = !post->thumbnail().isEmpty() || !post->previewImage().isEmpty();
     map["hasPreviewImage"] = !post->previewImage().isEmpty();
-    map["isImagePost"] = !post->previewImage().isEmpty() || !post->thumbnail().isEmpty();
+    QString pUrl = post->url().toLower();
+    bool isImg = !post->previewImage().isEmpty() || !post->thumbnail().isEmpty() || pUrl.endsWith(".jpg") || pUrl.endsWith(".jpeg") || pUrl.endsWith(".png") || pUrl.endsWith(".webp") || pUrl.contains("i.redd.it") || pUrl.contains("preview.redd.it") || pUrl.contains("imgur.com") || post->domain().contains("i.redd.it");
+    map["isImagePost"] = isImg;
     map["flair"] = post->flair();
     map["hasFlair"] = !post->flair().isEmpty();
     map["flairColor"] = !post->flairColor().isEmpty() ? post->flairColor() : "#222222";
@@ -1190,4 +1241,372 @@ void RedditController::onError(const QString &error)
     m_isLoadingMore = false;
     emit loadingMoreChanged(false);
     qWarning() << "[RedditController] Error:" << error;
+}
+
+void RedditController::setCustomClientId(const QString &clientId)
+{
+    QString clean = clientId.trimmed();
+    if (m_customClientId != clean) {
+        m_customClientId = clean;
+        QSettings settings("BB10Dev", "BB10RedditClient");
+        settings.setValue("custom_client_id", m_customClientId);
+        emit customClientIdChanged();
+    }
+}
+
+QString RedditController::getOAuthAuthorizationUrl(const QString &customClientId) const
+{
+    QString activeId = customClientId.trimmed().isEmpty() ? (m_customClientId.trimmed().isEmpty() ? QString(REDDIT_DEFAULT_CLIENT_ID) : m_customClientId.trimmed()) : customClientId.trimmed();
+    QString redirectUri = "http://127.0.0.1:8080/callback";
+    QString scopes = "identity,read,mysubreddits,vote,submit,save,history";
+
+    return QString("https://www.reddit.com/api/v1/authorize.compact?client_id=%1&response_type=code&state=bb10_reddit_session&redirect_uri=%2&duration=permanent&scope=%3")
+           .arg(activeId)
+           .arg(QString::fromUtf8(QUrl::toPercentEncoding(redirectUri)))
+           .arg(QString::fromUtf8(QUrl::toPercentEncoding(scopes)));
+}
+
+void RedditController::exchangeOAuthCode(const QString &code, const QString &customClientId, const QString &redirectUri, const QString &clientSecret)
+{
+    QString cleanCode = code.trimmed();
+    if (cleanCode.isEmpty()) {
+        emit oauthLoginFailed("Authorization code cannot be empty.");
+        return;
+    }
+
+    setLoading(true, "Authenticating with Reddit...");
+
+    QString activeId = customClientId.trimmed().isEmpty() ? (m_customClientId.trimmed().isEmpty() ? QString(REDDIT_DEFAULT_CLIENT_ID) : m_customClientId.trimmed()) : customClientId.trimmed();
+    QString activeRedirectUri = redirectUri.trimmed().isEmpty() ? "http://127.0.0.1:8080/callback" : redirectUri.trimmed();
+
+    if (m_service && m_service->httpClient()) {
+        m_service->httpClient()->exchangeAuthCode(cleanCode, activeId, activeRedirectUri, clientSecret);
+    }
+}
+
+void RedditController::loginWithPassword(const QString &username, const QString &password, const QString &customClientId, const QString &customClientSecret)
+{
+    if (username.trimmed().isEmpty() || password.isEmpty()) {
+        emit oauthLoginFailed("Username and password cannot be empty.");
+        return;
+    }
+
+    setLoading(true, "Logging in with credentials...");
+
+    QString activeId = customClientId.trimmed().isEmpty() ? (m_customClientId.trimmed().isEmpty() ? QString(REDDIT_DEFAULT_CLIENT_ID) : m_customClientId.trimmed()) : customClientId.trimmed();
+
+    if (m_service && m_service->httpClient()) {
+        m_service->httpClient()->loginWithPassword(username, password, activeId, customClientSecret);
+    }
+}
+
+void RedditController::loginWithDirectToken(const QString &accessToken, const QString &refreshToken, const QString &username)
+{
+    QString cleanToken = accessToken.trimmed();
+    if (cleanToken.isEmpty()) {
+        emit oauthLoginFailed("Access token cannot be empty.");
+        return;
+    }
+
+    if (m_service && m_service->httpClient()) {
+        m_service->httpClient()->setUserAuth(cleanToken, refreshToken.trimmed(), 86400, m_customClientId);
+        m_isLoggedIn = true;
+        m_loggedInUsername = username.trimmed().isEmpty() ? "AuthenticatedUser" : username.trimmed();
+        saveSessionToDisk();
+        emit loggedInChanged();
+        loadMyAccount();
+        loadMySubreddits();
+        emit oauthLoginSucceeded(m_loggedInUsername);
+    }
+}
+
+void RedditController::onUserTokenAcquired(const QString &accessToken, const QString &refreshToken, int expiresIn, const QString &scope)
+{
+    Q_UNUSED(scope);
+    m_isLoggedIn = true;
+    saveSessionToDisk();
+    emit loggedInChanged();
+
+    loadMyAccount();
+    loadMySubreddits();
+}
+
+void RedditController::onUserTokenFailed(const QString &error)
+{
+    setLoading(false);
+    emit oauthLoginFailed(error);
+}
+
+void RedditController::onUserTokenRefreshed(const QString &accessToken, int expiresIn)
+{
+    Q_UNUSED(accessToken);
+    Q_UNUSED(expiresIn);
+    saveSessionToDisk();
+}
+
+void RedditController::loadMyAccount()
+{
+    if (m_service) {
+        m_service->loadMe();
+    }
+}
+
+void RedditController::onMeLoaded(const QVariantMap &meData)
+{
+    m_loggedInUser = meData;
+    m_loggedInUsername = meData.value("name").toString();
+    saveSessionToDisk();
+    emit loggedInChanged();
+    setLoading(false);
+    emit oauthLoginSucceeded(m_loggedInUsername);
+
+    // Refresh home feed with authenticated account view
+    loadHomeFeed();
+}
+
+void RedditController::loadMySubreddits()
+{
+    if (m_service) {
+        m_service->loadMySubscribedSubreddits(100);
+    }
+}
+
+void RedditController::onMySubredditsLoaded(RedditListing *listing)
+{
+    m_mySubredditsModel->clear();
+    if (listing) {
+        for (int i = 0; i < listing->size(); ++i) {
+            RedditSubreddit *sub = qobject_cast<RedditSubreddit*>(listing->items().at(i).value<QObject*>());
+            if (sub) {
+                QVariantMap subMap;
+                subMap["displayName"] = sub->displayName();
+                subMap["title"] = sub->title();
+                subMap["url"] = "/r/" + sub->displayName();
+                subMap["subscribers"] = sub->subscriberCount();
+                subMap["isNsfw"] = sub->over18();
+                subMap["description"] = sub->description();
+                subMap["iconUrl"] = sub->iconUrl();
+                m_mySubredditsModel->append(subMap);
+            }
+        }
+    }
+}
+
+void RedditController::logout()
+{
+    m_isLoggedIn = false;
+    m_loggedInUsername = "";
+    m_loggedInUser.clear();
+    m_mySubredditsModel->clear();
+
+    if (m_service && m_service->httpClient()) {
+        m_service->httpClient()->clearUserAuth();
+    }
+
+    saveSessionToDisk();
+    emit loggedInChanged();
+
+    // Reload home feed in anonymous mode
+    loadHomeFeed();
+}
+
+void RedditController::refreshSession()
+{
+    if (m_isLoggedIn && m_service && m_service->httpClient()) {
+        m_service->httpClient()->refreshUserToken();
+        loadMyAccount();
+        loadMySubreddits();
+    }
+}
+
+void RedditController::loadSessionFromDisk()
+{
+    QSettings settings("BB10Dev", "BB10RedditClient");
+    QString accToken = settings.value("oauth_access_token", "").toString();
+    QString refToken = settings.value("oauth_refresh_token", "").toString();
+    int expiresIn = settings.value("oauth_expires_in", 3600).toInt();
+    QString clientId = settings.value("oauth_client_id", "").toString();
+    QString username = settings.value("oauth_username", "").toString();
+    QVariantMap userMap = settings.value("oauth_user_data").toMap();
+
+    if (!accToken.isEmpty() && m_service && m_service->httpClient()) {
+        m_service->httpClient()->setUserAuth(accToken, refToken, expiresIn, clientId);
+        m_isLoggedIn = true;
+        m_loggedInUsername = username;
+        m_loggedInUser = userMap;
+        emit loggedInChanged();
+
+        loadMyAccount();
+        loadMySubreddits();
+    }
+}
+
+void RedditController::saveSessionToDisk()
+{
+    QSettings settings("BB10Dev", "BB10RedditClient");
+    if (m_isLoggedIn && m_service && m_service->httpClient()) {
+        settings.setValue("oauth_access_token", m_service->httpClient()->userAccessToken());
+        settings.setValue("oauth_refresh_token", m_service->httpClient()->userRefreshToken());
+        settings.setValue("oauth_username", m_loggedInUsername);
+        settings.setValue("oauth_user_data", m_loggedInUser);
+        settings.setValue("oauth_client_id", m_customClientId);
+    } else {
+        settings.remove("oauth_access_token");
+        settings.remove("oauth_refresh_token");
+        settings.remove("oauth_username");
+        settings.remove("oauth_user_data");
+    }
+}
+
+void RedditController::loadNotifications(const QString &filter)
+{
+    m_currentNotificationFilter = filter.trimmed().isEmpty() ? "inbox" : filter.trimmed();
+    emit notificationFilterChanged();
+    setLoading(true, "Fetching notifications (" + m_currentNotificationFilter + ")...");
+    if (m_service) {
+        m_service->loadNotifications(m_currentNotificationFilter, QString(), 25);
+    }
+}
+
+void RedditController::markNotificationRead(const QString &id)
+{
+    if (m_service) {
+        m_service->markMessageRead(id);
+    }
+    for (int i = 0; i < m_notificationsModel->size(); ++i) {
+        QVariantMap item = m_notificationsModel->value(i).toMap();
+        if (item.value("id").toString() == id || item.value("name").toString() == id) {
+            item["new"] = false;
+            item["isNew"] = false;
+            m_notificationsModel->replace(i, item);
+            break;
+        }
+    }
+    if (m_unreadNotificationsCount > 0) {
+        m_unreadNotificationsCount--;
+        emit notificationsChanged();
+    }
+}
+
+void RedditController::markAllNotificationsRead()
+{
+    if (m_service) {
+        m_service->markAllMessagesRead();
+    }
+    for (int i = 0; i < m_notificationsModel->size(); ++i) {
+        QVariantMap item = m_notificationsModel->value(i).toMap();
+        item["new"] = false;
+        item["isNew"] = false;
+        m_notificationsModel->replace(i, item);
+    }
+    m_unreadNotificationsCount = 0;
+    emit notificationsChanged();
+}
+
+void RedditController::loadChatMessages()
+{
+    setLoading(true, "Fetching chat messages...");
+    if (m_service) {
+        m_service->loadChatMessages(QString(), 25);
+    }
+}
+
+void RedditController::sendChatMessage(const QString &to, const QString &subject, const QString &text)
+{
+    if (to.trimmed().isEmpty() || text.trimmed().isEmpty()) {
+        emit chatMessageSent(false, "Recipient and message cannot be empty.");
+        return;
+    }
+    m_isSendingChatMessage = true;
+    emit sendingChatMessageChanged();
+    if (m_service) {
+        m_service->sendChatMessage(to, subject, text);
+    }
+}
+
+void RedditController::startChatPoll()
+{
+    if (m_chatPollTimer && !m_chatPollTimer->isActive()) {
+        m_chatPollTimer->start();
+    }
+    loadChatMessages();
+}
+
+void RedditController::stopChatPoll()
+{
+    if (m_chatPollTimer && m_chatPollTimer->isActive()) {
+        m_chatPollTimer->stop();
+    }
+}
+
+void RedditController::onNotificationPollTimeout()
+{
+    if (m_isLoggedIn && m_service) {
+        m_service->loadNotifications("unread", QString(), 10);
+    }
+}
+
+void RedditController::onChatPollTimeout()
+{
+    if (m_isLoggedIn && m_service) {
+        m_service->loadChatMessages(QString(), 25);
+    }
+}
+
+void RedditController::onNotificationsLoaded(RedditListing *listing)
+{
+    setLoading(false);
+    if (!listing) return;
+
+    if (m_currentNotificationFilter == "unread") {
+        m_unreadNotificationsCount = listing->size();
+        emit notificationsChanged();
+        listing->deleteLater();
+        return;
+    }
+
+    m_notificationsModel->clear();
+    int unreadCount = 0;
+    for (int i = 0; i < listing->size(); ++i) {
+        QVariant var = listing->items().at(i);
+        RedditComment *msg = qobject_cast<RedditComment*>(var.value<QObject*>());
+        if (msg) {
+            QVariantMap item = commentToMap(msg);
+            if (item.value("new").toBool() || item.value("isNew").toBool()) {
+                unreadCount++;
+            }
+            m_notificationsModel->append(item);
+        }
+    }
+    m_unreadNotificationsCount = unreadCount;
+    emit notificationsChanged();
+    listing->deleteLater();
+}
+
+void RedditController::onChatMessagesLoaded(RedditListing *listing)
+{
+    setLoading(false);
+    if (!listing) return;
+
+    m_chatMessagesModel->clear();
+    for (int i = 0; i < listing->size(); ++i) {
+        QVariant var = listing->items().at(i);
+        RedditComment *msg = qobject_cast<RedditComment*>(var.value<QObject*>());
+        if (msg) {
+            QVariantMap item = commentToMap(msg);
+            m_chatMessagesModel->append(item);
+        }
+    }
+    emit chatMessagesChanged();
+    listing->deleteLater();
+}
+
+void RedditController::onChatMessageSent(bool success, const QString &status)
+{
+    m_isSendingChatMessage = false;
+    emit sendingChatMessageChanged();
+    emit chatMessageSent(success, status);
+    if (success) {
+        loadChatMessages();
+    }
 }

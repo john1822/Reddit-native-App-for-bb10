@@ -89,6 +89,7 @@ void WebImageView::setUrl(const QUrl &url)
     request.setRawHeader("User-Agent", "BlackBerry10:com.BB10Dev.BB10RedditClient:v1.4.0 (by /u/bb10dev)");
     m_reply = s_nam->get(request);
     connect(m_reply, SIGNAL(finished()), this, SLOT(onReplyFinished()));
+    connect(m_reply, SIGNAL(sslErrors(QList<QSslError>)), m_reply, SLOT(ignoreSslErrors()));
 }
 
 bool WebImageView::isLoading() const

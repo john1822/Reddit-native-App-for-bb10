@@ -1,4 +1,6 @@
 #include "RedditService.h"
+#include "NetworkManager.h"
+#include "HttpClient.h"
 #include <QDebug>
 
 using namespace Reddit;
@@ -17,6 +19,11 @@ RedditService::RedditService(IRedditApiAdapter *adapter, QObject *parent)
         connect(m_adapter, SIGNAL(postLoaded(Reddit::RedditPost*)), this, SLOT(onPostLoaded(Reddit::RedditPost*)));
         connect(m_adapter, SIGNAL(commentsLoaded(Reddit::RedditListing*)), this, SLOT(onCommentsLoaded(Reddit::RedditListing*)));
         connect(m_adapter, SIGNAL(searchLoaded(Reddit::RedditListing*)), this, SLOT(onSearchLoaded(Reddit::RedditListing*)));
+        connect(m_adapter, SIGNAL(meLoaded(QVariantMap)), this, SLOT(onMeLoaded(QVariantMap)));
+        connect(m_adapter, SIGNAL(mySubredditsLoaded(Reddit::RedditListing*)), this, SLOT(onMySubredditsLoaded(Reddit::RedditListing*)));
+        connect(m_adapter, SIGNAL(notificationsLoaded(Reddit::RedditListing*)), this, SLOT(onNotificationsLoaded(Reddit::RedditListing*)));
+        connect(m_adapter, SIGNAL(chatMessagesLoaded(Reddit::RedditListing*)), this, SLOT(onChatMessagesLoaded(Reddit::RedditListing*)));
+        connect(m_adapter, SIGNAL(messageSent(bool,QString)), this, SLOT(onMessageSent(bool,QString)));
         connect(m_adapter, SIGNAL(errorOccurred(QString)), this, SLOT(onErrorOccurred(QString)));
         connect(m_adapter, SIGNAL(authenticationRequired()), this, SLOT(onAuthenticationRequired()));
     }
@@ -159,6 +166,20 @@ void RedditService::unsavePost(const QString &id)
     }
 }
 
+void RedditService::loadMe()
+{
+    if (m_adapter) {
+        m_adapter->loadMe();
+    }
+}
+
+void RedditService::loadMySubscribedSubreddits(int limit)
+{
+    if (m_adapter) {
+        m_adapter->loadMySubscribedSubreddits(limit);
+    }
+}
+
 void RedditService::login()
 {
     if (m_adapter) {
@@ -176,6 +197,16 @@ void RedditService::logout()
 RedditAuthSession *RedditService::authSession() const
 {
     return m_session;
+}
+
+NetworkManager *RedditService::network() const
+{
+    return m_adapter ? m_adapter->network() : 0;
+}
+
+HttpClient *RedditService::httpClient() const
+{
+    return network() ? network()->httpClient() : 0;
 }
 
 bool RedditService::isLoggedIn() const
@@ -222,6 +253,66 @@ void RedditService::onSearchLoaded(RedditListing *listing)
 {
     emit searchResults(listing);
     emit searchLoaded(listing);
+}
+
+void RedditService::onMeLoaded(const QVariantMap &meData)
+{
+    emit meLoaded(meData);
+}
+
+void RedditService::onMySubredditsLoaded(RedditListing *listing)
+{
+    emit mySubredditsLoaded(listing);
+}
+
+void RedditService::loadNotifications(const QString &filter, const QString &after, int limit)
+{
+    if (m_adapter) {
+        m_adapter->loadNotifications(filter, after, limit);
+    }
+}
+
+void RedditService::markMessageRead(const QString &id)
+{
+    if (m_adapter) {
+        m_adapter->markMessageRead(id);
+    }
+}
+
+void RedditService::markAllMessagesRead()
+{
+    if (m_adapter) {
+        m_adapter->markAllMessagesRead();
+    }
+}
+
+void RedditService::loadChatMessages(const QString &after, int limit)
+{
+    if (m_adapter) {
+        m_adapter->loadChatMessages(after, limit);
+    }
+}
+
+void RedditService::sendChatMessage(const QString &to, const QString &subject, const QString &text)
+{
+    if (m_adapter) {
+        m_adapter->sendChatMessage(to, subject, text);
+    }
+}
+
+void RedditService::onNotificationsLoaded(RedditListing *listing)
+{
+    emit notificationsLoaded(listing);
+}
+
+void RedditService::onChatMessagesLoaded(RedditListing *listing)
+{
+    emit chatMessagesLoaded(listing);
+}
+
+void RedditService::onMessageSent(bool success, const QString &status)
+{
+    emit messageSent(success, status);
 }
 
 void RedditService::onErrorOccurred(const QString &errorMsg)

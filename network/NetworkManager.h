@@ -19,6 +19,7 @@ public:
     virtual ~NetworkManager();
 
     bool isRunning() const { return m_httpClient ? m_httpClient->isRunning() : false; }
+    Reddit::HttpClient *httpClient() const { return m_httpClient; }
 
     void get(const QString &url);
     void post(const QString &url, const QByteArray &data);

@@ -45,6 +45,18 @@ public:
     virtual void search(const QString &query, const QString &after, int limit = 25) = 0;
     virtual void search(const QString &query, const QString &subreddit, const QString &sort, const QString &timeFilter, const QString &after = QString(), int limit = 25) = 0;
 
+    // User Account & Subscriptions
+    virtual void loadMe() = 0;
+    virtual void loadMySubscribedSubreddits(int limit = 100) = 0;
+
+    // Notifications & Chat
+    virtual void loadNotifications(const QString &filter = "inbox", const QString &after = QString(), int limit = 25) = 0;
+    virtual void markMessageRead(const QString &id) = 0;
+    virtual void markAllMessagesRead() = 0;
+    virtual void loadChatMessages(const QString &after = QString(), int limit = 25) = 0;
+    virtual void sendChatMessage(const QString &to, const QString &subject, const QString &text) = 0;
+    virtual NetworkManager *network() const = 0;
+
     static IRedditApiAdapter *create(NetworkManager *network, QObject *parent = 0);
 
 signals:
@@ -56,6 +68,11 @@ signals:
     void postLoaded(Reddit::RedditPost *post);
     void commentsLoaded(Reddit::RedditListing *listing);
     void searchLoaded(Reddit::RedditListing *listing);
+    void meLoaded(const QVariantMap &meData);
+    void mySubredditsLoaded(Reddit::RedditListing *listing);
+    void notificationsLoaded(Reddit::RedditListing *listing);
+    void chatMessagesLoaded(Reddit::RedditListing *listing);
+    void messageSent(bool success, const QString &status);
     void errorOccurred(const QString &error);
     void authenticationRequired();
 };

@@ -89,9 +89,11 @@ RedditPost::RedditPost(const QMap<QString, QVariant> &data, QObject *parent)
     // Fallbacks for direct image links
     if (m_previewImage.isEmpty()) {
         QString lowerUrl = m_url.toLower();
-        if (lowerUrl.endsWith(".jpg") || lowerUrl.endsWith(".jpeg") || lowerUrl.endsWith(".png") || lowerUrl.endsWith(".gif") || lowerUrl.endsWith(".webp")) {
+        if (lowerUrl.endsWith(".jpg") || lowerUrl.endsWith(".jpeg") || lowerUrl.endsWith(".png") || lowerUrl.endsWith(".gif") || lowerUrl.endsWith(".webp") || lowerUrl.contains("i.redd.it") || lowerUrl.contains("preview.redd.it") || lowerUrl.contains("imgur.com")) {
             m_previewImage = m_url;
-        } else if (!m_thumbnail.isEmpty()) {
+        } else if (!m_galleryImages.isEmpty()) {
+            m_previewImage = m_galleryImages.at(0);
+        } else if (!m_thumbnail.isEmpty() && m_thumbnail.startsWith("http")) {
             m_previewImage = m_thumbnail;
         }
     }
